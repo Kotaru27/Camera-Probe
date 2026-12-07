@@ -1,22 +1,7 @@
-# Camera Probe v0.1.0
+# Camera Probe v0.2.0
 
-Offline native Android Camera2 diagnostic for Vivo T3 Ultra and other Android 9+ devices. No network permission, AI models, analytics, storage permission or root. Test photos are kept in memory or private temporary cache; only an explicitly exported report contains capability and capture metadata.
+Offline Android Camera2 diagnostic. Keep the app foregrounded, aim at a non-private static scene and tap **Run All Tests**. The suite visits every public camera ID, using separate JPEG, RAW and preview+YUV+JPEG sessions. It runs manual exposure samples, OIS, two focus positions, AWB-off gains/matrix, a contrast tone curve, a three-frame Camera2 burst and repeated JPEG captures. RAW checks DNG container header only. YUV requires matching still timestamp. Metadata agreement does not establish optical or colorimetric accuracy. Unsupported modes are reported rather than forced. Export JSON after completion; no photos are uploaded. Cancel or backgrounding ends the sequence; partial results are retained.
 
-## Build
+Original per-camera controls remain. No network or storage permission. Report includes model/firmware and camera keys; review before sharing. Public Android APIs only. Maximum resolution, physical-only lens access, OEM extensions and image quality remain outside the suite. Focus settling and long-term performance require separate testing. 
 
-JDK 17, Android SDK platform 35, build tools 35.0.0, Gradle 8.9. Run gradle :app:assembleDebug :app:lintDebug or use the GitHub Actions workflow. APK: app/build/outputs/apk/debug/app-debug.apk. Gradle is provisioned by CI; no wrapper included. Debug builds from different machines may have different signing keys.
-
-## Run on Vivo
-
-1. Install the built APK and grant Camera permission.
-2. Select each exposed camera ID, wait for READY JPEG, point at an ordinary non-private scene, then tap Test JPEG and Test manual.
-3. If RAW is advertised, enable RAW session and tap Test RAW / DNG after preview is ready. A rejected preview+RAW session is not proof that RAW is universally unsupported.
-4. Export JSON via the system file picker. Review before sharing. It includes model/build metadata, but no photo pixels, serial number, account details or location.
-
-## Scope
-
-Advertised hardware level, request/result keys, lens/AF/OIS/AWB ranges, exposure/ISO, standard and high-resolution stream sizes, physical IDs and Camera2 extensions. Actual preview+JPEG and preview+RAW configuration, JPEG bounds checks, manual sensor metadata with 5% tolerance, timestamp matching and DNG container header checks. Full resolution, full decode, image quality, independent manual focus/WB/OIS, physical-only lenses, bursts and OEM extension capture remain untested. Preview is diagnostic rather than calibrated. The app does not bypass OEM restrictions.
-
-## Architecture
-
-Capabilities reads metadata; CameraProbe owns a background capture session; ProbePolicy is pure numeric logic; MainActivity provides native UI and JSON export. See VALIDATION.md for verification scope.
+Build with JDK17, SDK35, Gradle8.9 or use GitHub Actions. Debug builds can have different signing certificates; if Android refuses an update, preserve your previous exported report before removing the old diagnostic app. No release signing identity is committed.

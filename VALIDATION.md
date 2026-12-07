@@ -1,7 +1,3 @@
-# Delivery validation
+# Validation v0.2.0
 
-- Skill vault revision: 416f06722d888905f2edf7fea123a99331e1f41e. Camera Capability Detection, Android Camera2 Engineering, Camera Device Validation and Camera Native UI/UX.
-- Original source host-side Kotlin policy tests: eight assertions passed.
-- Android compilation, lint, APK signing verification: see GitHub Actions results for the exact commit.
-- Physical camera tests: pending; no connected Vivo device.
-- Debug signing is for diagnostic use. Release signing and update compatibility are outside this milestone.
+Vault revision 416f06722d888905f2edf7fea123a99331e1f41e. Camera2 engineering, capability detection, device validation and camera optics engineering. Build/lint/signature and artifact publication verified independently through GitHub Actions for the exact commit; check the run before claiming success. Physical test results pending. The suite is bounded to three manual exposure samples, three burst images and three repeat captures per camera. Reports distinguish metadata/headers/bounds checks from optical, color and image quality proof. Cancellation/backgrounding preserves partial evidence. No OEM private controls or network use.
