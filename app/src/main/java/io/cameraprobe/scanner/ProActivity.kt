@@ -255,7 +255,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         saved.text="JPEG "+i.output.width+" × "+i.output.height+" · DCIM/ProCamera"
     }
     override fun metering(data:ProCameraEngine.Metering){
-        if(!resumed||launchingDiagnostics||info==null)return
+        if(!resumed||launchingDiagnostics||info?.id!=data.cameraId)return
         val af=when(data.focusState){2,4->"focused";1,3->"scanning";5,6->"unlocked";else->"auto"}
         val wb=when(data.wbState){2,3->"stable";1->"adjusting";else->"auto"}
         val ois=when(data.oisState){1->"on";0->"off";else->"—"}
@@ -266,8 +266,8 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
             readinessText.text=data.readiness;readinessText.setTextColor(if(prepared)mint else Color.rgb(232,188,112))
             shutter.background=shape(if(prepared)mint else Color.rgb(235,224,198),30)
         }
-        subjectText.text=data.subject+" · "+data.guidance+"\n"+if(data.faceMode)"Device face metadata · "+data.faceCount else "General metering · face mode unavailable"
-        marker.confirm(data.subject=="Tap subject"&&prepared)
+        subjectText.text=data.subject+" · "+data.guidance+"\n"+if(data.faceMode)"Device face metadata · "+data.faceCount else "Face metadata not reported"
+        marker.confirm(data.subject=="Tap subject"&&prepared&&data.tapConfirmed)
         histogram.setBins(data.scene?.bins)
         lookCaption.text="AUTO LOOK  ·  "+data.look.uppercase(Locale.US)+"  "+data.strength+"%\nLive colour sample · approximate"
         val pixels=data.lookPixels

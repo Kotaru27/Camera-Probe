@@ -36,6 +36,11 @@ object SubjectPolicy {
         if(good.isEmpty())return null
         return Box(good.minOf{it.l},good.minOf{it.t},good.maxOf{it.r},good.maxOf{it.b})
     }
+    fun overlap(a:Box,b:Box):Double{
+        if(!a.valid()||!b.valid())return 0.0
+        val area=(minOf(a.r,b.r)-maxOf(a.l,b.l)).coerceAtLeast(0.0)*(minOf(a.b,b.b)-maxOf(a.t,b.t)).coerceAtLeast(0.0)
+        return area/(a.width*a.height+b.width*b.height-area)
+    }
     fun different(a:Box?,b:Box?,c:Box):Boolean{
         if(a==null||b==null)return a!=b
         return abs(a.center.x-b.center.x)>c.width*0.10||abs(a.center.y-b.center.y)>c.height*0.10||
@@ -49,8 +54,11 @@ object SubjectPolicy {
 }
 class CaptureReadiness {
     private var since:Long?=null
-    fun reset(){since=null}
+    private var last:Long?=null
+    fun reset(){since=null;last=null}
     fun evaluate(now:Long,ae:Int?,af:Int?,awb:Int?,fixed:Boolean,look:Boolean,analysis:Boolean,adjusting:Boolean):String{
+        if(last?.let{now-it>500||now<it}==true)reset()
+        last=now
         val pending=when{
             adjusting->"Adjusting subject"
             ae==4->"Low light · capture available"

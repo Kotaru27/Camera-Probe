@@ -1,6 +1,6 @@
 # v0.7 validation
 
-Six subject/readiness policy tests: dwell, low light, missing metadata and fallback, coordinate round trips, crop bounds, face union, margin guidance and jitter. Existing exposure/LUT/stability tests preserved. CI must pass compilation, lint, tests, signature, checksum and release publication. Physical checks: upright/mirrored tap mapping, face detection availability and actual metering response, continuous focus, multiple faces, subject entry/exit, low light, capture readiness, original/grade saving, photo details, lens/lifecycle and fallback. No face coordinates or identifiers exported. Full-screen GPU preview deferred; no claim of device validation or fixed update signer.
+Eight subject/readiness policy tests: dwell, low light, missing metadata and fallback, coordinate round trips, crop bounds, face union, margin guidance, region overlap, missing-sample reset and jitter. Existing exposure/LUT/stability tests preserved. CI must pass compilation, lint, tests, signature, checksum and release publication. Physical checks: upright/mirrored tap mapping, face detection availability and actual metering response, continuous focus, multiple faces, subject entry/exit, low light, capture readiness, original/grade saving, photo details, lens/lifecycle and fallback. No face coordinates or identifiers exported. Full-screen GPU preview deferred; no claim of device validation or fixed update signer.
 
 # v0.6 verification
 

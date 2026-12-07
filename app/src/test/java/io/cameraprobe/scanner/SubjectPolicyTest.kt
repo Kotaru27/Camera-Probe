@@ -44,6 +44,18 @@ class SubjectPolicyTest {
         assertNull(SubjectPolicy.union(emptyList(),box))
         assertEquals("Allow space around your subject",SubjectPolicy.framing(u,box))
     }
+    @Test fun tapConfirmationRequiresRegionOverlap(){
+        val a=SubjectPolicy.Box(0.0,0.0,100.0,100.0)
+        assertEquals(1.0,SubjectPolicy.overlap(a,a),0.0)
+        assertEquals(0.0,SubjectPolicy.overlap(a,a.copy(l=200.0,r=300.0)),0.0)
+        assertTrue(SubjectPolicy.overlap(a,a.copy(l=10.0,r=110.0))>0.5)
+    }
+    @Test fun readinessResetsAfterMissingSamples(){
+        val r=CaptureReadiness()
+        assertEquals("Settling",r.evaluate(0,2,2,2,false,true,true,false))
+        assertEquals("Settling",r.evaluate(1000,2,2,2,false,true,true,false))
+        assertEquals("Ready to capture",r.evaluate(1450,2,2,2,false,true,true,false))
+    }
     @Test fun regionsIgnoreSmallJitter(){
         val a=SubjectPolicy.Box(1000.0,1000.0,1500.0,1500.0)
         assertFalse(SubjectPolicy.different(a,a.copy(l=1020.0,r=1520.0),box))
