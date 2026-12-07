@@ -56,13 +56,14 @@ class CaptureReadiness {
     private var since:Long?=null
     private var last:Long?=null
     fun reset(){since=null;last=null}
-    fun evaluate(now:Long,ae:Int?,af:Int?,awb:Int?,fixed:Boolean,look:Boolean,analysis:Boolean,adjusting:Boolean):String{
+    fun evaluate(now:Long,ae:Int?,af:Int?,awb:Int?,fixed:Boolean,look:Boolean,analysis:Boolean,adjusting:Boolean,quality:String?=null):String{
         if(last?.let{now-it>500||now<it}==true)reset()
         last=now
         val pending=when{
             adjusting->"Adjusting subject"
             ae==4->"Low light · capture available"
             ae!=2&&ae!=3->"Metering light"
+            quality!=null->quality
             !fixed&&af!=2&&af!=4->"Focusing"
             awb!=2&&awb!=3->"Balancing colour"
             analysis&&!look->"Selecting look"

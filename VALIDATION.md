@@ -1,3 +1,7 @@
+# v0.9 validation and quality gates
+
+Keep existing regression suite and add five tests for quality hint boundaries, moving lens, near-focus advice, motion/exposure risk, conservative face look, and readiness reset. Preserve original-save-before-grade, native AE and no internet permission. Proposed physical acceptance gates (not measured): test five paired captures per scene against the Vivo stock camera under matched framing/light; at least 4/5 visually sharp stationary subjects in ordinary light; assess close-focus, motion, indoor noise, highlights and color separately. No objective superiority claim without matched baseline. Verify viewfinder layout on small and large devices, TalkBack labels, shutter responsiveness, lens switch, grid/diagnostics access, permission denial, lifecycle and preview consistency. Compare install signer against v0.8.1. Full RAW/HDR and automatic framing deferred until capabilities and physical quality baseline are verified.
+
 # v0.8.1 validation
 
 CI retains all prior checks and adds four pure JVM tests for shared tone/atlas, identity layout, thermal hysteresis and shared foliage classification. Shader syntax/driver rendering, live transition, orientation, touch mapping, actual preview-to-JPEG appearance, memory and thermal performance require Android hardware testing. No claim of runtime GPU validation from Kotlin compilation. Compare signer to v0.8.0, preserve original JPEG first, verify release publication.

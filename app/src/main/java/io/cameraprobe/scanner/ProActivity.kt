@@ -12,6 +12,10 @@ import android.graphics.RectF
 import android.graphics.SurfaceTexture
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
+import android.content.res.ColorStateList
+import android.view.HapticFeedbackConstants
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -30,9 +34,9 @@ import kotlin.math.roundToInt
 
 /** Portrait camera foundation; diagnostics remain a separate, unchanged activity. */
 class ProActivity:Activity(),ProCameraEngine.Listener {
-    private val baseColor=Color.rgb(13,16,19)
-    private val panel=Color.rgb(25,30,34)
-    private val mint=Color.rgb(142,229,196)
+    private val baseColor=Color.rgb(10,11,12)
+    private val panel=Color.rgb(25,26,27)
+    private val mint=Color.rgb(219,230,219)
     private val white=Color.rgb(237,240,241)
     private val muted=Color.rgb(166,179,183)
     private lateinit var engine:ProCameraEngine
@@ -52,7 +56,11 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
     private lateinit var live:TextView
     private lateinit var planned:TextView
     private lateinit var saved:TextView
-    private lateinit var lens:Spinner
+    private lateinit var lens:Button
+    private lateinit var grid:Guide
+    private var lensIndex=0
+    private var detailsVisible=false
+    private var shutterVisual=-1
     private lateinit var shutter:Button
     private lateinit var photo:Button
     private lateinit var diagnostics:Button
@@ -67,44 +75,56 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
     private var resumed=false
     private var launchingDiagnostics=false
     private var ready=false
-    private var changing=false
     private var degrees=0
     private var orientation:OrientationEventListener?=null
     private fun dp(x:Int)=(x*resources.displayMetrics.density+0.5f).toInt()
     private fun shape(color:Int,radius:Int=12,stroke:Int?=null)=GradientDrawable().apply{setColor(color);cornerRadius=dp(radius).toFloat();stroke?.let{setStroke(dp(1),it)}}
     private fun label(s:String,size:Float=13f,color:Int=white)=TextView(this).apply{text=s;textSize=size;setTextColor(color);includeFontPadding=false}
     private fun button(s:String,action:()->Unit)=Button(this).apply{
-        text=s;isAllCaps=false;textSize=13f;setTextColor(white);minHeight=dp(44);minimumHeight=dp(44);setPadding(dp(9),dp(6),dp(9),dp(6))
-        background=shape(panel);setOnClickListener{action()}
+        text=s;isAllCaps=false;textSize=13f;setTextColor(white);minHeight=dp(48);minimumHeight=dp(48);minWidth=0;minimumWidth=0;setPadding(dp(9),dp(6),dp(9),dp(6))
+        elevation=0f;stateListAnimator=null
+        background=RippleDrawable(ColorStateList.valueOf(Color.argb(45,255,255,255)),shape(panel,24),null);setOnClickListener{action()}
     }
     private fun vertical()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
     private fun row()=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
     private fun LinearLayout.weighted(v:View,w:Float=1f){addView(v,LinearLayout.LayoutParams(0,dp(46),w).apply{marginEnd=dp(4)})}
+    private fun paintShutter(prepared:Boolean){
+        val state=if(!ready)0 else if(prepared)2 else 1
+        if(shutterVisual==state)return
+        shutterVisual=state
+        val ring=GradientDrawable().apply{shape=GradientDrawable.OVAL;setColor(Color.TRANSPARENT);setStroke(dp(2),when(state){2->white;1->Color.rgb(205,178,130);else->Color.DKGRAY})}
+        val fill=GradientDrawable().apply{shape=GradientDrawable.OVAL;setColor(if(state==0)Color.rgb(80,81,82)else Color.rgb(244,242,236))}
+        shutter.background=LayerDrawable(arrayOf(ring,fill)).apply{setLayerInset(1,dp(6),dp(6),dp(6),dp(6))}
+    }
+    private fun setDetails(show:Boolean){
+        detailsVisible=show
+        val visibility=if(show)View.VISIBLE else View.GONE
+        for(v in listOf(live,planned,subjectText,status,histogram))v.visibility=visibility
+    }
     private fun permitted()=checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         engine=ProCameraEngine(this,this)
-        val root=vertical().apply{setBackgroundColor(baseColor);setPadding(dp(12),dp(8),dp(12),dp(8))}
+        val root=vertical().apply{setBackgroundColor(baseColor);setPadding(dp(8),dp(4),dp(8),dp(8))}
         setContentView(root)
         if(Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener{v,insets->
-            val b=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(b.left+dp(12),b.top+dp(8),b.right+dp(12),b.bottom+dp(8));insets
+            val b=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(b.left+dp(8),b.top+dp(4),b.right+dp(8),b.bottom+dp(8));insets
         }
         val header=row()
         header.addView(vertical().apply{
-            addView(label("PRO CAMERA",21f).apply{setTypeface(typeface,Typeface.BOLD);letterSpacing=0.08f})
-            addView(label("LIVE CINEMA  /  0.8.1",10f,mint).apply{letterSpacing=0.12f})
+            addView(label("PRO CAMERA",16f).apply{setTypeface(typeface,Typeface.NORMAL);letterSpacing=0.12f})
+            addView(label("AUTOMATIC · 0.9",10f,muted).apply{letterSpacing=0.10f})
         },LinearLayout.LayoutParams(0,dp(48),1f))
-        diagnostics=button("Settings"){showOptions()};header.addView(diagnostics,LinearLayout.LayoutParams(dp(112),dp(44)))
+        diagnostics=button("Settings"){showOptions()};header.addView(diagnostics,LinearLayout.LayoutParams(dp(88),dp(48)))
         root.addView(header)
-        lens=Spinner(this).apply{contentDescription="Select camera";minimumHeight=dp(44)}
-        root.addView(lens,LinearLayout.LayoutParams(-1,dp(44)))
+        lens=button("Lens"){chooseLens()}.apply{contentDescription="Select available camera lens"}
         frame=FrameLayout(this).apply{setBackgroundColor(Color.BLACK);clipChildren=true}
         preview=TextureView(this).apply{contentDescription="Live camera viewfinder"}
         cameraLayer=FrameLayout(this).apply{clipChildren=true}
         cameraLayer.addView(preview,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
         frame.addView(cameraLayer,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
         if(Build.VERSION.SDK_INT>=33)gpu=GpuViewfinder(cameraLayer)
-        val grid=Guide(this)
+        grid=Guide(this).apply{visibility=View.INVISIBLE}
         frame.addView(grid,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
         marker=FocusMarker(this)
         frame.addView(marker,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
@@ -128,22 +148,28 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         planned=label("Adaptive exposure · waiting for meter",12f,mint)
         readinessText=label("Analysing scene",16f,mint).apply{setTypeface(typeface,Typeface.BOLD);setPadding(0,dp(8),0,dp(4));accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE}
         subjectText=label("General scene",12f,muted).apply{maxLines=2}
+        readinessText.gravity=Gravity.CENTER
         root.addView(readinessText);root.addView(subjectText);root.addView(live);root.addView(planned)
-        val lookRow=row().apply{setPadding(0,dp(8),0,dp(8))}
-        lookCaption=label("AUTO LOOK · analysing",13f,mint).apply{maxLines=4}
+        val lookRow=row().apply{setPadding(0,dp(4),0,dp(4))}
+        lookCaption=label("Automatic look",11f,muted).apply{maxLines=2;gravity=Gravity.CENTER}
         lookRow.addView(lookCaption,LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f))
         root.addView(lookRow)
         status=label("Opening…",12f,mint).apply{setPadding(0,dp(4),0,dp(5));maxLines=2};root.addView(status)
-        val bottom=row()
-        photo=button("Last photo"){showLastPhoto()}
+        val bottom=row().apply{gravity=Gravity.CENTER;setPadding(0,dp(4),0,dp(4))}
+        photo=button("Photos"){showLastPhoto()}.apply{contentDescription="Last photograph and capture history"}
         photo.isEnabled=true;bottom.addView(photo,LinearLayout.LayoutParams(0,dp(52),1f))
-        shutter=button("Capture"){if(ready){ready=false;shutter.isEnabled=false;engine.capture(degrees)}}.apply{
-            textSize=15f;setTextColor(baseColor);setTypeface(typeface,Typeface.BOLD);background=shape(mint,30);isEnabled=false
-        }
-        bottom.addView(shutter,LinearLayout.LayoutParams(dp(114),dp(58)).apply{marginStart=dp(8);marginEnd=dp(8)})
-        bottom.addView(button("Grid"){grid.visibility=if(grid.visibility==View.VISIBLE)View.INVISIBLE else View.VISIBLE},LinearLayout.LayoutParams(0,dp(52),1f))
+        shutter=button(""){if(ready){
+            shutter.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            shutter.animate().cancel();shutter.scaleX=0.91f;shutter.scaleY=0.91f
+            shutter.animate().scaleX(1f).scaleY(1f).setDuration(150L).start()
+            ready=false;shutter.isEnabled=false;paintShutter(false);engine.capture(degrees)
+        }}.apply{contentDescription="Capture photograph";isEnabled=false;setPadding(0,0,0,0)}
+        bottom.addView(shutter,LinearLayout.LayoutParams(dp(76),dp(76)).apply{marginStart=dp(16);marginEnd=dp(16)})
+        bottom.addView(lens,LinearLayout.LayoutParams(0,dp(52),1f))
+        paintShutter(false)
         root.addView(bottom)
-        saved=label("Photos → DCIM/ProCamera",11f,muted).apply{maxLines=2;setPadding(0,dp(5),0,0)};root.addView(saved)
+        saved=label(" ",11f,muted).apply{maxLines=2;gravity=Gravity.CENTER;setPadding(0,dp(4),0,0)};root.addView(saved)
+        setDetails(false)
         preview.surfaceTextureListener=object:TextureView.SurfaceTextureListener{
             override fun onSurfaceTextureAvailable(s:SurfaceTexture,w:Int,h:Int){openCamera()}
             override fun onSurfaceTextureSizeChanged(s:SurfaceTexture,w:Int,h:Int){layoutPreview()}
@@ -153,14 +179,10 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         orientation=object:OrientationEventListener(this){
             override fun onOrientationChanged(angle:Int){if(angle!=ORIENTATION_UNKNOWN){val rounded=((angle+45)/90*90)%360;val delta=kotlin.math.abs(angle-degrees);if(minOf(delta,360-delta)>55)degrees=rounded}}
         }
-        lens.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
-            override fun onItemSelected(p:AdapterView<*>?,v:View?,position:Int,id:Long){if(!changing)openCamera()}
-            override fun onNothingSelected(p:AdapterView<*>?){}
-        }
         if(!permitted())requestPermissions(arrayOf(Manifest.permission.CAMERA),10)
     }
     private fun exportCaptureLog(){
-        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"pro-camera-v0.8.1-captures.json")}
+        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"pro-camera-v0.9-captures.json")}
         startActivityForResult(intent,41)
     }
     @Deprecated("Platform document picker")
@@ -186,6 +208,8 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
             "Exposure compensation index: "+field("actual_ae_compensation_index"),
             "OIS: "+when(r.optInt("actual_ois",-1)){1->"On";0->"Off";else->"Unreported"},
             "Subject: "+field("subject_mode"),"Readiness: "+field("capture_readiness"),
+            "Lens state: "+field("actual_lens_state"),"Focus distance (reported): "+field("actual_focus_distance"),
+            "Motion estimate: "+field("motion_proxy")+" · valid: "+field("motion_proxy_valid"),
             "Look: "+field("look_applied")+" · "+field("strength")+"%",
             "Capture: "+field("capture_ms")+" ms","Processing: "+field("processing_ms")+" ms",
             "Tone / detail engine: "+field("render_version"),"Spatial processing: "+field("spatial_rendering"),
@@ -214,31 +238,38 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
     }
     private fun showOptions(){
         android.app.AlertDialog.Builder(this).setTitle("Pro Camera")
-            .setItems(arrayOf("Export capture log","Hardware diagnostics","Reconnect camera","Capture history",if(nativeOnly)"Enable live cinematic preview" else "Use native preview")){_,which->
+            .setItems(arrayOf("Export capture log","Hardware diagnostics","Reconnect camera","Capture history",if(nativeOnly)"Enable live cinematic preview" else "Use native preview",if(detailsVisible)"Hide technical information" else "Show technical information",if(grid.visibility==View.VISIBLE)"Hide grid" else "Show grid")){_,which->
                 when(which){0->exportCaptureLog();1->openDiagnostics();2->{
                     if(permitted()){
                         engine.stop{if(resumed&&!isDestroyed)openCamera()}
                     }else requestPermissions(arrayOf(Manifest.permission.CAMERA),10)
-                };3->showHistory();4->{nativeOnly=!nativeOnly;clearGrade();lookCaption.text=if(nativeOnly)"Native preview · photos still graded" else "Automatic look · analysing"}}
+                };3->showHistory();4->{nativeOnly=!nativeOnly;clearGrade();lookCaption.text=if(nativeOnly)"Native preview · photos still graded" else "Automatic look · analysing"};5->setDetails(!detailsVisible);6->grid.visibility=if(grid.visibility==View.VISIBLE)View.INVISIBLE else View.VISIBLE}
             }.show()
     }
     private fun enumerate(){
         ids=engine.ids()
-        changing=true
-        lens.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,ids.map{engine.label(it)})
-        changing=false
+        lensIndex=lensIndex.coerceIn(0,maxOf(0,ids.lastIndex))
+        lens.text=ids.getOrNull(lensIndex)?.let{engine.label(it)}?:"Lens"
+        lens.isEnabled=ids.isNotEmpty()
+    }
+    private fun chooseLens(){
+        if(ids.isEmpty())return
+        android.app.AlertDialog.Builder(this).setTitle("Camera").setSingleChoiceItems(ids.map{engine.label(it)}.toTypedArray(),lensIndex){dialog,which->
+            dialog.dismiss()
+            if(which!=lensIndex){lensIndex=which;lens.text=engine.label(ids[which]);openCamera()}
+        }.setNegativeButton("Cancel",null).show()
     }
     override fun onResume(){super.onResume();resumed=true;launchingDiagnostics=false;orientation?.enable();if(permitted()){if(ids.isEmpty())enumerate();openCamera()}}
     override fun onPause(){resumed=false;ready=false;shutter.isEnabled=false;orientation?.disable();clearGrade();engine.stop();super.onPause()}
     override fun onDestroy(){clearGrade();engine.destroy();super.onDestroy()}
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
-        if(requestCode==10){if(permitted()){enumerate();openCamera()}else status.text="Camera permission denied · Settings → Reconnect"}
+        if(requestCode==10){if(permitted()){enumerate();openCamera()}else{status.text="Camera permission denied · Settings → Reconnect";readinessText.text=status.text}}
     }
     private fun openCamera(){
         if(!resumed||launchingDiagnostics||!permitted()||!preview.isAvailable)return
-        val id=ids.getOrNull(lens.selectedItemPosition)?:return
-        ready=false;shutter.isEnabled=false;info=null;marker.clear();readinessText.text="Analysing scene";subjectText.text="General scene";histogram.setBins(null);clearGrade();lookCaption.text="AUTO LOOK · analysing";live.text="Opening "+engine.label(id);planned.text="Waiting for meter"
+        val id=ids.getOrNull(lensIndex)?:return
+        ready=false;shutter.isEnabled=false;paintShutter(false);info=null;marker.clear();readinessText.text="Analysing scene";subjectText.text="General scene";histogram.setBins(null);clearGrade();lookCaption.text="AUTO LOOK · analysing";live.text="Opening "+engine.label(id);planned.text="Waiting for meter"
         val texture=preview.surfaceTexture?:return
         engine.open(id,texture)
     }
@@ -260,10 +291,10 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         preview.setTransform(Matrix())
     }
     override fun configured(i:ProCameraEngine.Info){
-        if(!resumed||launchingDiagnostics||ids.getOrNull(lens.selectedItemPosition)!=i.id)return
+        if(!resumed||launchingDiagnostics||ids.getOrNull(lensIndex)!=i.id)return
         info=i
         layoutPreview()
-        saved.text="JPEG "+i.output.width+" × "+i.output.height+" · DCIM/ProCamera"
+        saved.text=" "
     }
     override fun metering(data:ProCameraEngine.Metering){
         if(!resumed||launchingDiagnostics||info?.id!=data.cameraId)return
@@ -275,7 +306,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         val prepared=data.readiness.startsWith("Ready")
         if(ready){
             readinessText.text=data.readiness;readinessText.setTextColor(if(prepared)mint else Color.rgb(232,188,112))
-            shutter.background=shape(if(prepared)mint else Color.rgb(235,224,198),30)
+            paintShutter(prepared)
         }
         subjectText.text=data.subject+" · "+data.guidance+"\n"+if(data.faceMode)"Device face metadata · "+data.faceCount else "Face metadata not reported"
         marker.confirm(data.subject=="Tap subject"&&prepared&&data.tapConfirmed)
@@ -318,7 +349,8 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
     override fun state(message:String,ready:Boolean){
         if(!resumed||launchingDiagnostics)return
         status.text=message;this.ready=ready;shutter.isEnabled=ready
-        if(!ready){readinessText.text=message;readinessText.setTextColor(muted)}
+        paintShutter(false)
+        if(!ready){readinessText.text=message;readinessText.setTextColor(muted)}else{readinessText.text="Analysing scene";readinessText.setTextColor(muted)}
     }
     override fun saved(message:String,uri:Uri?,record:JSONObject){
         if(isDestroyed)return
