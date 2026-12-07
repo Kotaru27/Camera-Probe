@@ -8,12 +8,7 @@ object CinemaColor {
     const val VERSION="4"
     val profiles=listOf("Off","Auto","Natural","Cinematic","Film","Moody","Landscape","Monochrome","Portrait")
     data class Stats(val mean:Double,val shadows:Double,val highlights:Double,val foliage:Double,val blue:Double)
-    fun select(s:Stats)=when{
-        s.mean<0.33->"Natural"
-        s.highlights>0.035||(s.shadows>0.16&&s.highlights>0.008)->"Film"
-        s.foliage+s.blue>0.26->"Landscape"
-        else->"Cinematic"
-    }
+    fun select(s:Stats)=AutoPreviewPolicy.chooseLook(s).profile
     private fun clamp(x:Double)=x.coerceIn(0.0,1.0)
     private fun decode(x:Double)=if(x<=0.04045)x/12.92 else ((x+0.055)/1.055).pow(2.4)
     private fun encode(x:Double)=if(x<=0.0031308)12.92*x else 1.055*x.pow(1.0/2.4)-0.055
@@ -61,6 +56,11 @@ object CinemaColor {
         init{
             require(profile in profiles&&profile!="Auto")
             if(!identity)for(r in 0..16)for(g in 0..16)for(b in 0..16)table[(r*size+g)*size+b]=look(r/16.0,g/16.0,b/16.0,profile,dim,percent.coerceIn(0,100)/100.0)
+        }
+        /** Row r, column g*17+b: exact CPU lattice values, opaque ARGB. */
+        fun atlas():IntArray=IntArray(table.size){i->
+            if(!identity)table[i] or 0xff000000.toInt()
+            else pack((i/289)/16.0,((i/17)%17)/16.0,(i%17)/16.0) or 0xff000000.toInt()
         }
         fun apply(pixel:Int):Int{
             if(identity)return pixel or 0xff000000.toInt()

@@ -42,7 +42,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
                     val limits:ProExposure.Limits?,val focusMax:Float,val wbModes:IntArray,val ois:Boolean,val analysis:Boolean)
     data class Settings(val mode:String="Adaptive",val iso:Int=100,val timeNs:Long=8_333_333L,val ev:Double=0.0,
                         val focus:Float?=null,val wb:Int=Q.CONTROL_AWB_MODE_AUTO,val ois:Boolean=true,val look:String="Auto",val strength:Int=65)
-    data class Metering(val iso:Int?,val exposure:Long?,val focus:Float?,val scene:SceneMeter.Reading?,val planned:ProExposure.Decision?,val aeState:Int?,val phase:String,val focusState:Int?,val wbState:Int?,val oisState:Int?,val look:String,val strength:Int,val lookPixels:IntArray?,val readiness:String,val subject:String,val guidance:String,val faceMode:Boolean,val faceCount:Int,val cameraId:String,val tapConfirmed:Boolean)
+    data class Metering(val iso:Int?,val exposure:Long?,val focus:Float?,val scene:SceneMeter.Reading?,val planned:ProExposure.Decision?,val aeState:Int?,val phase:String,val focusState:Int?,val wbState:Int?,val oisState:Int?,val look:String,val strength:Int,val lookPixels:IntArray?,val readiness:String,val subject:String,val guidance:String,val faceMode:Boolean,val faceCount:Int,val cameraId:String,val tapConfirmed:Boolean,val lookDim:Boolean)
     private data class Target(val id:String,val texture:SurfaceTexture,val analysis:Boolean=true)
     private data class Shot(val start:Long,val settings:Settings,val cameraId:String,val meter:ProExposure.Scene?,val previewIso:Int?,val previewTime:Long?,val previewEv:Int?,val requestedEv:Int,val dim:Boolean?,val aeLock:Boolean,val subject:String,val readiness:String,var result:TotalCaptureResult?=null,var jpeg:ByteArray?=null,var timestamp:Long?=null)
     private val ctx=context.applicationContext
@@ -361,7 +361,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
                     readinessLabel=readiness.evaluate(now,r.get(R.CONTROL_AE_STATE),r.get(R.CONTROL_AF_STATE),r.get(R.CONTROL_AWB_STATE),fixed,lookLut!=null&&now-lastLookFrame<900,info?.analysis==true,now-subjectChangedAt<900)
                     val m=Metering(r.get(R.SENSOR_SENSITIVITY),r.get(R.SENSOR_EXPOSURE_TIME),r.get(R.LENS_FOCUS_DISTANCE),scene?.takeIf{now-sceneAt<900},null,r.get(R.CONTROL_AE_STATE),phase,r.get(R.CONTROL_AF_STATE),r.get(R.CONTROL_AWB_STATE),r.get(R.LENS_OPTICAL_STABILIZATION_MODE),if(lookLut==null)"Auto" else lookName,if(lookLut==null)0 else lookStrength,lookPixels?.takeIf{now-lastLookFrame<900},readinessLabel,subjectLabel,guidance,r.get(R.STATISTICS_FACE_DETECT_MODE)==R.STATISTICS_FACE_DETECT_MODE_SIMPLE&&!subjectDisabled,faceCount,info?.id.orEmpty(),tapRegion?.let{target->
                         (r.get(R.CONTROL_AF_STATE)==R.CONTROL_AF_STATE_FOCUSED_LOCKED||r.get(R.CONTROL_AF_STATE)==R.CONTROL_AF_STATE_PASSIVE_FOCUSED)&&r.get(R.CONTROL_AF_REGIONS)?.any{region->region.meteringWeight>0&&SubjectPolicy.overlap(target,rectBox(region.rect))>=0.5}==true
-                    }==true)
+                    }==true,lookDim)
                     main.post{listener.metering(m)}
                 }
             }
@@ -430,7 +430,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
         val detail="ISO "+(iso?:"?")+" · "+(time?.let{String.format(java.util.Locale.US,"%.2f ms",it/1e6)}?:"?")+
             " · Automatic AE"
         state("Saving photograph…",false)
-        val record=org.json.JSONObject().put("version","0.8.0").put("utc",java.time.Instant.now().toString())
+        val record=org.json.JSONObject().put("version","0.8.1").put("utc",java.time.Instant.now().toString())
             .put("camera_id",p.cameraId).put("mode","Automatic native AE").put("capture_readiness",p.readiness).put("subject_mode",p.subject)
             .put("af_region_reported",r.get(R.CONTROL_AF_REGIONS)?.any{it.meteringWeight>0}?:org.json.JSONObject.NULL)
             .put("ae_region_reported",r.get(R.CONTROL_AE_REGIONS)?.any{it.meteringWeight>0}?:org.json.JSONObject.NULL)

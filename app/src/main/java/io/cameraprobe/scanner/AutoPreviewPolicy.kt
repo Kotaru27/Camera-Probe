@@ -76,7 +76,7 @@ class AutoPreviewPolicy {
             val p=when{
                 s.mean<0.30->"Natural"
                 s.highlights>0.045||(s.shadows>0.20&&s.highlights>0.014)->"Film"
-                s.foliage+s.blue>0.30->"Landscape"
+                s.foliage>0.22||s.foliage+s.blue>0.26->"Landscape"
                 else->"Cinematic"
             }
             return Look(p,when(p){"Natural"->45;"Film"->55;"Landscape"->65;else->60},s.mean<0.30)

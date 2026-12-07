@@ -1,3 +1,7 @@
+# v0.8.1 validation
+
+CI retains all prior checks and adds four pure JVM tests for shared tone/atlas, identity layout, thermal hysteresis and shared foliage classification. Shader syntax/driver rendering, live transition, orientation, touch mapping, actual preview-to-JPEG appearance, memory and thermal performance require Android hardware testing. No claim of runtime GPU validation from Kotlin compilation. Compare signer to v0.8.0, preserve original JPEG first, verify release publication.
+
 # v0.8 verification
 
 Eight new pure JVM tests: monotonic tone ramp/endpoints, adaptive shadows/shoulder/ISO, thermal fallback, zero-strength identity, synthetic flat-field denoise and strong-edge preservation, tiny and flat frames, gamut bounds and RGB difference preservation, in-place row ring equivalence. Retain all existing LUT, exposure, readiness and subject tests and automatic-only CI checks. Physical validation still required: matched original/grade pairs, mixed light, fine texture, low-light noise, portrait colour, repeated capture latency, memory, thermal fallback and installation. Synthetic tests are not measured photographic quality. No supplied photos committed. Full-screen preview deliberately deferred.
