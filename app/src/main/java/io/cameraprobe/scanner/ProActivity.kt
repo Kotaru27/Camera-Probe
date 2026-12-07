@@ -85,7 +85,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         val header=row()
         header.addView(vertical().apply{
             addView(label("PRO CAMERA",21f).apply{setTypeface(typeface,Typeface.BOLD);letterSpacing=0.08f})
-            addView(label("SUBJECT AUTO  /  0.7",10f,mint).apply{letterSpacing=0.12f})
+            addView(label("CINEMA AUTO  /  0.8",10f,mint).apply{letterSpacing=0.12f})
         },LinearLayout.LayoutParams(0,dp(48),1f))
         diagnostics=button("Settings"){showOptions()};header.addView(diagnostics,LinearLayout.LayoutParams(dp(112),dp(44)))
         root.addView(header)
@@ -152,7 +152,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         if(!permitted())requestPermissions(arrayOf(Manifest.permission.CAMERA),10)
     }
     private fun exportCaptureLog(){
-        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"pro-camera-v0.7-captures.json")}
+        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"pro-camera-v0.8-captures.json")}
         startActivityForResult(intent,41)
     }
     @Deprecated("Platform document picker")
@@ -180,6 +180,9 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
             "Subject: "+field("subject_mode"),"Readiness: "+field("capture_readiness"),
             "Look: "+field("look_applied")+" · "+field("strength")+"%",
             "Capture: "+field("capture_ms")+" ms","Processing: "+field("processing_ms")+" ms",
+            "Tone / detail engine: "+field("render_version"),"Spatial processing: "+field("spatial_rendering"),
+            "Shadow lift / shoulder: "+field("shadow_lift")+" / "+field("highlight_shoulder"),
+            "Local contrast / noise: "+field("local_contrast")+" / "+field("noise_strength"),
             "Save status: "+field("save_status")
         ).joinToString("\n")
     }

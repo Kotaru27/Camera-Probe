@@ -1,3 +1,7 @@
+# v0.8 verification
+
+Eight new pure JVM tests: monotonic tone ramp/endpoints, adaptive shadows/shoulder/ISO, thermal fallback, zero-strength identity, synthetic flat-field denoise and strong-edge preservation, tiny and flat frames, gamut bounds and RGB difference preservation, in-place row ring equivalence. Retain all existing LUT, exposure, readiness and subject tests and automatic-only CI checks. Physical validation still required: matched original/grade pairs, mixed light, fine texture, low-light noise, portrait colour, repeated capture latency, memory, thermal fallback and installation. Synthetic tests are not measured photographic quality. No supplied photos committed. Full-screen preview deliberately deferred.
+
 # v0.7 validation
 
 Eight subject/readiness policy tests: dwell, low light, missing metadata and fallback, coordinate round trips, crop bounds, face union, margin guidance, region overlap, missing-sample reset and jitter. Existing exposure/LUT/stability tests preserved. CI must pass compilation, lint, tests, signature, checksum and release publication. Physical checks: upright/mirrored tap mapping, face detection availability and actual metering response, continuous focus, multiple faces, subject entry/exit, low light, capture readiness, original/grade saving, photo details, lens/lifecycle and fallback. No face coordinates or identifiers exported. Full-screen GPU preview deferred; no claim of device validation or fixed update signer.

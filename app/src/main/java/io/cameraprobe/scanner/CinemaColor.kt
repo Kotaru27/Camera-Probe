@@ -5,7 +5,7 @@ import kotlin.math.*
  * 17^3 RGB grid, tetrahedral sampling; no external LUT assets.
  */
 object CinemaColor {
-    const val VERSION="3"
+    const val VERSION="4"
     val profiles=listOf("Off","Auto","Natural","Cinematic","Film","Moody","Landscape","Monochrome","Portrait")
     data class Stats(val mean:Double,val shadows:Double,val highlights:Double,val foliage:Double,val blue:Double)
     fun select(s:Stats)=when{
@@ -24,8 +24,8 @@ object CinemaColor {
             "Portrait"->doubleArrayOf(0.0,0.13,0.265,0.52,0.75,0.90,1.0)
             "Film"->doubleArrayOf(0.0,0.14,0.29,0.53,0.74,0.89,1.0)
             "Moody"->doubleArrayOf(0.0,0.065,0.19,0.45,0.69,0.88,1.0)
-            "Cinematic"->doubleArrayOf(0.0,0.10,0.245,0.51,0.76,0.91,1.0)
-            "Landscape"->doubleArrayOf(0.0,0.095,0.24,0.515,0.765,0.92,1.0)
+            "Cinematic"->doubleArrayOf(0.0,0.125,0.26,0.51,0.745,0.89,1.0)
+            "Landscape"->doubleArrayOf(0.0,0.12,0.255,0.515,0.755,0.90,1.0)
             "Monochrome"->doubleArrayOf(0.0,0.09,0.23,0.50,0.77,0.92,1.0)
             else->if(dim)doubleArrayOf(0.0,0.14,0.285,0.535,0.76,0.91,1.0)else doubleArrayOf(0.0,0.125,0.25,0.5,0.75,0.9,1.0)
         }
@@ -38,10 +38,14 @@ object CinemaColor {
         val y=0.2126*lr+0.7152*lg+0.0722*lb
         val l=clamp(encode(y));val target=decode(clamp(curve(l,p,dim)))
         val scale=if(y>1e-8)target/y else 1.0
-        val sat=when(p){"Portrait"->0.98;"Film"->0.86;"Cinematic"->0.94;"Moody"->0.82;"Landscape"->1.08;"Monochrome"->0.0;else->1.0}
+        val baseSat=when(p){"Portrait"->0.98;"Film"->0.86;"Cinematic"->0.94;"Moody"->0.82;"Landscape"->1.08;"Monochrome"->0.0;else->1.0}
+        // Hue-selective saturation without changing the neutral axis or portrait profile.
+        val green=(g-maxOf(r,b)).coerceIn(0.0,0.5)*2
+        val blue=(b-maxOf(r,g)).coerceIn(0.0,0.5)*2
+        val sat=baseSat*when(p){"Landscape"->1+0.12*green+0.08*blue;"Cinematic"->1-0.10*green+0.08*blue;else->1.0}
         val w=minOf(1.0,(maxOf(r,g,b)-minOf(r,g,b))*3)*sin(Math.PI*l)
-        val cool=if(p=="Cinematic")0.025*(1-l)*w else if(p=="Moody")0.018*(1-l)*w else 0.0
-        val warm=if(p=="Film"||p=="Cinematic")0.018*l*w else 0.0
+        val cool=if(p=="Cinematic")0.032*(1-l)*w else if(p=="Moody")0.018*(1-l)*w else 0.0
+        val warm=if(p=="Film"||p=="Cinematic")0.023*l*w else 0.0
         val d=doubleArrayOf((lr*scale-target)*sat+warm-cool,(lg*scale-target)*sat+cool*0.45,(lb*scale-target)*sat+cool-warm)
         var factor=1.0
         for(v in d){if(v>0)factor=minOf(factor,(1-target)/v)else if(v<0)factor=minOf(factor,-target/v)}

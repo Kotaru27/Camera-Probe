@@ -430,7 +430,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
         val detail="ISO "+(iso?:"?")+" · "+(time?.let{String.format(java.util.Locale.US,"%.2f ms",it/1e6)}?:"?")+
             " · Automatic AE"
         state("Saving photograph…",false)
-        val record=org.json.JSONObject().put("version","0.7.0").put("utc",java.time.Instant.now().toString())
+        val record=org.json.JSONObject().put("version","0.8.0").put("utc",java.time.Instant.now().toString())
             .put("camera_id",p.cameraId).put("mode","Automatic native AE").put("capture_readiness",p.readiness).put("subject_mode",p.subject)
             .put("af_region_reported",r.get(R.CONTROL_AF_REGIONS)?.any{it.meteringWeight>0}?:org.json.JSONObject.NULL)
             .put("ae_region_reported",r.get(R.CONTROL_AE_REGIONS)?.any{it.meteringWeight>0}?:org.json.JSONObject.NULL)
@@ -457,11 +457,14 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
                 val original=save(bytes,stem+"_ORIGINAL.jpg")
                 record.put("original_saved",true).put("original_filename",stem+"_ORIGINAL.jpg")
                 val started=SystemClock.elapsedRealtime()
-                val graded=try{CinemaProcessor.process(ctx,bytes,p.settings.look,p.settings.strength,p.dim)}
+                val graded=try{CinemaProcessor.process(ctx,bytes,p.settings.look,p.settings.strength,p.dim,iso)}
                     catch(t:OutOfMemoryError){record.put("grade_error","Memory budget exceeded");null}
                     catch(t:Exception){record.put("grade_error",t.javaClass.simpleName);null}
                 if(graded!=null){
                     record.put("look_applied",graded.profile).put("lut_version",CinemaColor.VERSION)
+                        .put("render_version",PhotoRender.VERSION).put("spatial_rendering",graded.plan.spatial)
+                        .put("shadow_lift",graded.plan.shadowLift).put("highlight_shoulder",graded.plan.shoulder)
+                        .put("local_contrast",graded.plan.localContrast).put("detail_strength",graded.plan.detail).put("noise_strength",graded.plan.noise)
                         .put("image_mean",graded.stats.mean).put("image_shadows",graded.stats.shadows).put("image_highlights",graded.stats.highlights)
                     val out=runCatching{save(graded.bytes,stem+"_"+graded.profile.uppercase(java.util.Locale.US)+".jpg")}
                     out.getOrNull()?.let{record.put("graded_saved",true).put("graded_filename",stem+"_"+graded.profile.uppercase(java.util.Locale.US)+".jpg")}
