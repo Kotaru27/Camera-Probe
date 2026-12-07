@@ -1,6 +1,11 @@
 package io.cameraprobe.scanner
 
 import android.Manifest
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.graphics.ImageDecoder
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -76,6 +81,27 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
     private var launchingDiagnostics=false
     private var ready=false
     private var degrees=0
+    private lateinit var sensors:SensorManager
+    private var speed:Double?=null
+    private var roll:Double?=null
+    private var gyroAt=0L
+    private var gravityAt=0L
+    private val imu=object:SensorEventListener{
+        override fun onAccuracyChanged(sensor:Sensor?,accuracy:Int){}
+        override fun onSensorChanged(event:SensorEvent){
+            if(!resumed||event.values.size<3)return
+            val x=event.values[0].toDouble();val y=event.values[1].toDouble();val z=event.values[2].toDouble()
+            val now=android.os.SystemClock.elapsedRealtime()
+            when(event.sensor.type){
+                Sensor.TYPE_GYROSCOPE->{speed=MotionLevelPolicy.angularSpeed(x,y,z);gyroAt=now}
+                Sensor.TYPE_GRAVITY->{roll=MotionLevelPolicy.roll(x,y,z);gravityAt=now}
+            }
+        }
+    }
+    private fun imuHint():String?{
+        val now=android.os.SystemClock.elapsedRealtime()
+        return MotionLevelPolicy.hint(speed?.takeIf{now-gyroAt<=500},roll?.takeIf{now-gravityAt<=500})
+    }
     private var orientation:OrientationEventListener?=null
     private fun dp(x:Int)=(x*resources.displayMetrics.density+0.5f).toInt()
     private fun shape(color:Int,radius:Int=12,stroke:Int?=null)=GradientDrawable().apply{setColor(color);cornerRadius=dp(radius).toFloat();stroke?.let{setStroke(dp(1),it)}}
@@ -105,6 +131,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         engine=ProCameraEngine(this,this)
+        sensors=getSystemService(SENSOR_SERVICE) as SensorManager
         val root=vertical().apply{setBackgroundColor(baseColor);setPadding(dp(8),dp(4),dp(8),dp(8))}
         setContentView(root)
         if(Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener{v,insets->
@@ -113,7 +140,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         val header=row()
         header.addView(vertical().apply{
             addView(label("PRO CAMERA",16f).apply{setTypeface(typeface,Typeface.NORMAL);letterSpacing=0.12f})
-            addView(label("AUTO PRO · 0.12",10f,muted).apply{letterSpacing=0.10f})
+            addView(label("AUTO PRO · 0.13",10f,muted).apply{letterSpacing=0.10f})
         },LinearLayout.LayoutParams(0,dp(48),1f))
         diagnostics=button("Settings"){showOptions()};header.addView(diagnostics,LinearLayout.LayoutParams(dp(88),dp(48)))
         root.addView(header)
@@ -182,7 +209,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         if(!permitted())requestPermissions(arrayOf(Manifest.permission.CAMERA),10)
     }
     private fun exportCaptureLog(){
-        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"pro-camera-v0.12-captures.json")}
+        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"pro-camera-v0.13-captures.json")}
         startActivityForResult(intent,41)
     }
     @Deprecated("Platform document picker")
@@ -219,7 +246,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
             "Tone / detail engine: "+field("render_version"),"Spatial processing: "+field("spatial_rendering"),"Regional lighting: "+field("local_lighting"),
             "Shadow lift / shoulder: "+field("shadow_lift")+" / "+field("highlight_shoulder"),
             "Local contrast / noise: "+field("local_contrast")+" / "+field("noise_strength"),
-            "Save status: "+field("save_status")
+            "Suggested framing (not applied): "+field("suggested_crop_ratio"),"Save status: "+field("save_status")
         ).joinToString("\n")
     }
     private fun showLastPhoto(){
@@ -229,7 +256,36 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         val dialog=android.app.AlertDialog.Builder(this).setTitle("Photo information").setMessage(describeRecord(r)).setPositiveButton("Close",null)
         lastUri?.let{uri->dialog.setNeutralButton("View image"){_,_->runCatching{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}.onFailure{Toast.makeText(this,"No gallery viewer available",Toast.LENGTH_SHORT).show()}}}
         dialog.setNegativeButton("History"){_,_->showHistory()}
+        if(r.has("original_uri")&&r.has("graded_uri"))dialog.setNeutralButton("Compare"){_,_->comparePhotos(r)}
         dialog.show()
+    }
+    private fun comparePhotos(r:JSONObject){
+        val source=listOf("original_uri","graded_uri").map{Uri.parse(r.optString(it))}
+        if(source.any{it.scheme!="content"||it.authority!="media"})return
+        val layout=vertical()
+        val image=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription="Original photograph";setBackgroundColor(Color.BLACK)}
+        layout.addView(image,LinearLayout.LayoutParams(-1,dp(380)))
+        val toggle=button("Show processed"){ }
+        toggle.isEnabled=false;layout.addView(toggle)
+        val dlg=android.app.AlertDialog.Builder(this).setTitle("Original / processed").setView(layout).setPositiveButton("Close",null).create()
+        var active=true;var index=0;var pair:List<android.graphics.Bitmap>?=null
+        dlg.setOnDismissListener{active=false;image.setImageDrawable(null);pair?.forEach{it.recycle()};pair=null}
+        dlg.show()
+        Thread{
+            val decoded=mutableListOf<android.graphics.Bitmap>()
+            val ok=runCatching{
+                for(uri in source)decoded.add(ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver,uri)){d,info,_->
+                    val w=info.size.width;val h=info.size.height;val s=minOf(1.0,1200.0/maxOf(w,h))
+                    d.setTargetSize(maxOf(1,(w*s).toInt()),maxOf(1,(h*s).toInt()))
+                })
+            }.isSuccess
+            runOnUiThread{
+                if(!active||isDestroyed||!ok){decoded.forEach{it.recycle()};if(active&&!isDestroyed)toggle.text="Image unavailable";return@runOnUiThread}
+                pair=decoded
+                image.setImageBitmap(decoded[0]);toggle.isEnabled=true
+                toggle.setOnClickListener{index=1-index;image.setImageBitmap(decoded[index]);image.contentDescription=if(index==0)"Original photograph" else "Processed photograph";toggle.text=if(index==0)"Show processed" else "Show original"}
+            }
+        }.start()
     }
     private fun showHistory(){
         val all=CaptureLog.read(this)
@@ -237,7 +293,10 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         if(records.isEmpty()){Toast.makeText(this,"No saved photo records",Toast.LENGTH_SHORT).show();return}
         val labels=records.map{it.optString("original_filename","Photo")+" · "+it.optString("look_applied","Original")}
         android.app.AlertDialog.Builder(this).setTitle("Capture history").setItems(labels.toTypedArray()){_,i->
-            android.app.AlertDialog.Builder(this).setTitle("Photo information").setMessage(describeRecord(records[i])).setPositiveButton("Close",null).show()
+            val record=records[i]
+            val dialog=android.app.AlertDialog.Builder(this).setTitle("Photo information").setMessage(describeRecord(record)).setPositiveButton("Close",null)
+            if(record.has("original_uri")&&record.has("graded_uri"))dialog.setNeutralButton("Compare"){_,_->comparePhotos(record)}
+            dialog.show()
         }.setNegativeButton("Close",null).show()
     }
     private fun showOptions(){
@@ -263,8 +322,8 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
             if(which!=lensIndex){lensIndex=which;lens.text=engine.label(ids[which]);openCamera()}
         }.setNegativeButton("Cancel",null).show()
     }
-    override fun onResume(){super.onResume();resumed=true;launchingDiagnostics=false;orientation?.enable();if(permitted()){if(ids.isEmpty())enumerate();openCamera()}}
-    override fun onPause(){resumed=false;ready=false;shutter.isEnabled=false;orientation?.disable();clearGrade();engine.stop();super.onPause()}
+    override fun onResume(){super.onResume();resumed=true;launchingDiagnostics=false;orientation?.enable();for(type in listOf(Sensor.TYPE_GYROSCOPE,Sensor.TYPE_GRAVITY)){sensors.getDefaultSensor(type)?.let{sensors.registerListener(imu,it,SensorManager.SENSOR_DELAY_UI)}};if(permitted()){if(ids.isEmpty())enumerate();openCamera()}}
+    override fun onPause(){resumed=false;ready=false;shutter.isEnabled=false;orientation?.disable();sensors.unregisterListener(imu);speed=null;roll=null;clearGrade();engine.stop();super.onPause()}
     override fun onDestroy(){clearGrade();engine.destroy();super.onDestroy()}
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
@@ -309,7 +368,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         planned.text=data.phase+"  ·  AF "+af+"  ·  WB "+wb+(data.planned?.let{"\nPlanned still: ISO "+it.iso+" · "+timeString(it.timeNs)+" · "+it.reason}?: "\nNative capture fallback")
         val prepared=data.readiness.startsWith("Ready")
         if(ready){
-            readinessText.text=data.readiness;readinessText.setTextColor(if(prepared)mint else Color.rgb(232,188,112))
+            readinessText.text=if(prepared)imuHint()?:data.readiness else data.readiness;readinessText.setTextColor(if(prepared)mint else Color.rgb(232,188,112))
             paintShutter(prepared)
         }
         subjectText.text=data.subject+" · "+data.guidance+"\n"+if(data.faceMode)"Device face metadata · "+data.faceCount else "Face metadata not reported"

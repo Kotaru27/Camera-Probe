@@ -1,3 +1,7 @@
+# v0.13.0 integration candidate
+
+Includes v0.12 signature colour plus saved-photo crop suggestions from coarse contrast (no automatic cropping), optional gravity and gyroscope advisory guidance, and local original/processed comparison for newly saved MediaStore pairs (Android 10+). No sensor control changes; no internet permission. Release gate: persistent signer and physical device validation still required. RAW, HDR, multi-frame processing, automatic lens choice and fully redesigned UI are not implemented here. Candidate is not a stable release.
+
 # v0.12.0 candidate — Signature Colour Engine
 
 Original smooth film-inspired curves, selective foliage and sky hues, protected warm chroma, gamut compression, gentler dim looks and shared preview/still LUT. Bounded 8×8 still-only local light balancing when ISO is known and below 800, sufficient samples, no severe thermal status and non-dim creative profile; spatial detail is conservative. No semantic mask or recovered RAW detail. Native exposure and capture path unchanged except version and rendering-log fields. Candidate branch builds without publishing a release; production promotion requires visual acceptance and signing resolution. No user photographs committed.

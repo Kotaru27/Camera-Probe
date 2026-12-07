@@ -1,3 +1,7 @@
+# v0.13 acceptance
+
+Unit tests cover quiet margins, flat/invalid images, motion and orientation fallback. Device checks required: rotate and tilt while holding camera, compare stationary/moving readiness hints, verify no permission or sensor fallback failures, capture a new pair and toggle original/processed in history, reopen after restart, deleted-image fallback, compare original integrity and processing latency. Verify physical lens, focus, colour and capture regressions. No claims of completed device acceptance or stable signing.
+
 # v0.12 candidate validation
 
 Retain all existing tests. New tests cover 32 neutral ramps, dark-scene restraint, automatic strength, bounded local light fields and shared preview transforms. Local lighting and detail are still-only; GPU parity needs device testing. Desktop sample comparisons are global transform prototypes (not phone captures); ISO not known for all samples. Signer continuity remains unresolved; build artifacts are not an approved release. Do not lower existing quality gates.

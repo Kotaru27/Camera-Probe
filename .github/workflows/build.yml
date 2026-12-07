@@ -66,7 +66,7 @@ jobs:
             test "$CURRENT" = "$EXPECTED"
           fi
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > PACKAGE.txt
-          grep -F "package: name='io.cameraprobe.scanner' versionCode='13' versionName='0.12.0'" PACKAGE.txt
+          grep -F "package: name='io.cameraprobe.scanner' versionCode='14' versionName='0.13.0'" PACKAGE.txt
           printf 'signing_mode=%s\ncertificate_sha256=%s\n' "$MODE" "$CURRENT" > SIGNING.txt
           # Compare against the previously distributed APK; a different signer requires migration.
           PREV="$RUNNER_TEMP/previous-pro-camera.apk"
@@ -85,7 +85,7 @@ jobs:
           sha256sum "$APK" > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Pro-Camera-v0.12-verified
+          name: Pro-Camera-v0.13-verified
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             SHA256SUMS.txt
@@ -105,7 +105,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Pro-Camera-v0.12-verified
+          name: Pro-Camera-v0.13-verified
           path: verified
       - name: Publish verified debug APK
         env:

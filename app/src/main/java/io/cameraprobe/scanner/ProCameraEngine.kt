@@ -482,7 +482,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
         val detail="ISO "+(iso?:"?")+" · "+(time?.let{String.format(java.util.Locale.US,"%.2f ms",it/1e6)}?:"?")+
             " · "+mode
         state("Saving photograph…",false)
-        val record=org.json.JSONObject().put("version","0.12.0").put("utc",java.time.Instant.now().toString())
+        val record=org.json.JSONObject().put("version","0.13.0").put("utc",java.time.Instant.now().toString())
             .put("camera_id",p.cameraId).put("mode",mode).put("actual_ae_mode",r.get(R.CONTROL_AE_MODE)?:org.json.JSONObject.NULL).put("capture_readiness",p.readiness).put("subject_mode",p.subject)
             .put("af_region_reported",r.get(R.CONTROL_AF_REGIONS)?.any{it.meteringWeight>0}?:org.json.JSONObject.NULL)
             .put("ae_region_reported",r.get(R.CONTROL_AE_REGIONS)?.any{it.meteringWeight>0}?:org.json.JSONObject.NULL)
@@ -524,6 +524,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
                 val stem="PRO_"+System.currentTimeMillis()+"_"+UUID.randomUUID().toString().take(6)
                 val original=save(bytes,stem+"_ORIGINAL.jpg")
                 record.put("original_saved",true).put("original_filename",stem+"_ORIGINAL.jpg")
+                original.first?.let{record.put("original_uri",it.toString())}
                 val started=SystemClock.elapsedRealtime()
                 val graded=try{CinemaProcessor.process(ctx,bytes,p.settings.look,p.settings.strength,p.dim,iso)}
                     catch(t:OutOfMemoryError){record.put("grade_error","Memory budget exceeded");null}
@@ -534,8 +535,9 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
                         .put("shadow_lift",graded.plan.shadowLift).put("highlight_shoulder",graded.plan.shoulder)
                         .put("local_contrast",graded.plan.localContrast).put("detail_strength",graded.plan.detail).put("noise_strength",graded.plan.noise)
                         .put("image_mean",graded.stats.mean).put("image_shadows",graded.stats.shadows).put("image_highlights",graded.stats.highlights)
+                    graded.composition?.let{record.put("suggested_crop_ratio",it.ratio).put("suggested_crop_retained",it.retained)}
                     val out=runCatching{save(graded.bytes,stem+"_"+graded.profile.uppercase(java.util.Locale.US)+".jpg")}
-                    out.getOrNull()?.let{record.put("graded_saved",true).put("graded_filename",stem+"_"+graded.profile.uppercase(java.util.Locale.US)+".jpg")}
+                    out.getOrNull()?.let{record.put("graded_saved",true).put("graded_filename",stem+"_"+graded.profile.uppercase(java.util.Locale.US)+".jpg");it.first?.let{uri->record.put("graded_uri",uri.toString())}}
                     if(out.isFailure)record.put("grade_error",out.exceptionOrNull()?.javaClass?.simpleName)
                     record.put("processing_ms",SystemClock.elapsedRealtime()-started)
                     out.getOrNull()?.let{it.first to ("Saved "+graded.profile+" + original")} ?: (original.first to "Original saved · grade export failed")
