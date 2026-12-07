@@ -5,8 +5,8 @@ import kotlin.math.*
  * 17^3 RGB grid, tetrahedral sampling; no external LUT assets.
  */
 object CinemaColor {
-    const val VERSION="2"
-    val profiles=listOf("Off","Auto","Natural","Cinematic","Film","Moody","Landscape","Monochrome")
+    const val VERSION="3"
+    val profiles=listOf("Off","Auto","Natural","Cinematic","Film","Moody","Landscape","Monochrome","Portrait")
     data class Stats(val mean:Double,val shadows:Double,val highlights:Double,val foliage:Double,val blue:Double)
     fun select(s:Stats)=when{
         s.mean<0.33->"Natural"
@@ -21,6 +21,7 @@ object CinemaColor {
     private fun pack(r:Double,g:Double,b:Double)=(channel(r) shl 16) or (channel(g) shl 8) or channel(b)
     private fun curve(x:Double,p:String,dim:Boolean):Double{
         val ys=when(p){
+            "Portrait"->doubleArrayOf(0.0,0.13,0.265,0.52,0.75,0.90,1.0)
             "Film"->doubleArrayOf(0.0,0.14,0.29,0.53,0.74,0.89,1.0)
             "Moody"->doubleArrayOf(0.0,0.065,0.19,0.45,0.69,0.88,1.0)
             "Cinematic"->doubleArrayOf(0.0,0.10,0.245,0.51,0.76,0.91,1.0)
@@ -37,7 +38,7 @@ object CinemaColor {
         val y=0.2126*lr+0.7152*lg+0.0722*lb
         val l=clamp(encode(y));val target=decode(clamp(curve(l,p,dim)))
         val scale=if(y>1e-8)target/y else 1.0
-        val sat=when(p){"Film"->0.86;"Cinematic"->0.94;"Moody"->0.82;"Landscape"->1.08;"Monochrome"->0.0;else->1.0}
+        val sat=when(p){"Portrait"->0.98;"Film"->0.86;"Cinematic"->0.94;"Moody"->0.82;"Landscape"->1.08;"Monochrome"->0.0;else->1.0}
         val w=minOf(1.0,(maxOf(r,g,b)-minOf(r,g,b))*3)*sin(Math.PI*l)
         val cool=if(p=="Cinematic")0.025*(1-l)*w else if(p=="Moody")0.018*(1-l)*w else 0.0
         val warm=if(p=="Film"||p=="Cinematic")0.018*l*w else 0.0

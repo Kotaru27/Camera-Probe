@@ -62,11 +62,11 @@ jobs:
             test "$CURRENT" = "$EXPECTED"
           fi
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > PACKAGE.txt
-          grep -F "package: name='io.cameraprobe.scanner' versionCode='6' versionName='0.6.0'" PACKAGE.txt
+          grep -F "package: name='io.cameraprobe.scanner' versionCode='7' versionName='0.7.0'" PACKAGE.txt
           printf 'signing_mode=%s\ncertificate_sha256=%s\n' "$MODE" "$CURRENT" > SIGNING.txt
           # Compare against the previously distributed APK; a different signer requires migration.
           PREV="$RUNNER_TEMP/previous-pro-camera.apk"
-          if curl --fail --location --silent --show-error --max-time 45 'https://github.com/Kotaru27/Camera-Probe/releases/download/build-9-67b4c1b/Pro-Camera.apk' -o "$PREV"; then
+          if curl --fail --location --silent --show-error --max-time 45 'https://github.com/Kotaru27/Camera-Probe/releases/download/build-10-4b71d52/Pro-Camera.apk' -o "$PREV"; then
             OLD=$("$SIGNER" verify --print-certs "$PREV" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')
             if [ -n "$OLD" ] && [ "$CURRENT" = "$OLD" ]; then
               echo 'previous_signer_match=true' >> SIGNING.txt
@@ -81,7 +81,7 @@ jobs:
           sha256sum "$APK" > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Pro-Camera-v0.6-verified
+          name: Pro-Camera-v0.7-verified
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             SHA256SUMS.txt
@@ -101,7 +101,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Pro-Camera-v0.6-verified
+          name: Pro-Camera-v0.7-verified
           path: verified
       - name: Publish verified debug APK
         env:

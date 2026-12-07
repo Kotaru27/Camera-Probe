@@ -1,3 +1,7 @@
+# v0.7 validation
+
+Six subject/readiness policy tests: dwell, low light, missing metadata and fallback, coordinate round trips, crop bounds, face union, margin guidance and jitter. Existing exposure/LUT/stability tests preserved. CI must pass compilation, lint, tests, signature, checksum and release publication. Physical checks: upright/mirrored tap mapping, face detection availability and actual metering response, continuous focus, multiple faces, subject entry/exit, low light, capture readiness, original/grade saving, photo details, lens/lifecycle and fallback. No face coordinates or identifiers exported. Full-screen GPU preview deferred; no claim of device validation or fixed update signer.
+
 # v0.6 verification
 
 Regression policy tests cover 60-second stationary scene, profile threshold jitter, meaningful lighting/structure change, compensation-induced transient, short disturbances, invalid/unconverged data, range bounds and brightness-normalized signature. Existing LUT/exposure tests retained. Main engine uses AE_ON for preview and capture; no periodic timer-based AE mode switch. Verify actual CI results before delivery. Device acceptance pending: stationary 30+ seconds, lighting transition, exposure/lut readout, metadata/preview-to-capture agreement, rear/front switch, original/grade saves, diagnostic module, low-light and lifecycle. Native AE may itself fluctuate. Full-screen LUT rendering and permanent signing not claimed.

@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.ImageFormat
+import android.graphics.Rect
+import android.hardware.camera2.params.MeteringRectangle
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.*
 import android.hardware.camera2.CameraCharacteristics as C
@@ -34,15 +36,15 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
         fun configured(info:Info)
         fun metering(data:Metering)
         fun state(message:String,ready:Boolean)
-        fun saved(message:String,uri:Uri?)
+        fun saved(message:String,uri:Uri?,record:org.json.JSONObject)
     }
     data class Info(val id:String,val front:Boolean,val sensor:Int,val preview:Size,val output:Size,
                     val limits:ProExposure.Limits?,val focusMax:Float,val wbModes:IntArray,val ois:Boolean,val analysis:Boolean)
     data class Settings(val mode:String="Adaptive",val iso:Int=100,val timeNs:Long=8_333_333L,val ev:Double=0.0,
                         val focus:Float?=null,val wb:Int=Q.CONTROL_AWB_MODE_AUTO,val ois:Boolean=true,val look:String="Auto",val strength:Int=65)
-    data class Metering(val iso:Int?,val exposure:Long?,val focus:Float?,val scene:SceneMeter.Reading?,val planned:ProExposure.Decision?,val aeState:Int?,val phase:String,val focusState:Int?,val wbState:Int?,val oisState:Int?,val look:String,val strength:Int,val lookPixels:IntArray?)
+    data class Metering(val iso:Int?,val exposure:Long?,val focus:Float?,val scene:SceneMeter.Reading?,val planned:ProExposure.Decision?,val aeState:Int?,val phase:String,val focusState:Int?,val wbState:Int?,val oisState:Int?,val look:String,val strength:Int,val lookPixels:IntArray?,val readiness:String,val subject:String,val guidance:String,val faceMode:Boolean,val faceCount:Int)
     private data class Target(val id:String,val texture:SurfaceTexture,val analysis:Boolean=true)
-    private data class Shot(val start:Long,val settings:Settings,val cameraId:String,val meter:ProExposure.Scene?,val previewIso:Int?,val previewTime:Long?,val previewEv:Int?,val requestedEv:Int,val dim:Boolean?,val aeLock:Boolean,var result:TotalCaptureResult?=null,var jpeg:ByteArray?=null,var timestamp:Long?=null)
+    private data class Shot(val start:Long,val settings:Settings,val cameraId:String,val meter:ProExposure.Scene?,val previewIso:Int?,val previewTime:Long?,val previewEv:Int?,val requestedEv:Int,val dim:Boolean?,val aeLock:Boolean,val subject:String,val readiness:String,var result:TotalCaptureResult?=null,var jpeg:ByteArray?=null,var timestamp:Long?=null)
     private val ctx=context.applicationContext
     private val manager=ctx.getSystemService(CameraManager::class.java)!!
     private val worker=HandlerThread("pro-camera").apply{start()}
@@ -85,6 +87,91 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
     private var lastLookFrame=0L
     private var lookPixels:IntArray?=null
     private var previewEpoch=0L
+    private val readiness=CaptureReadiness()
+    private var readinessLabel="Analysing"
+    private var faceEnabled=false
+    private var subjectDisabled=false
+    private var faceCount=0
+    private var faceCandidate:SubjectPolicy.Box?=null
+    private var faceRegion:SubjectPolicy.Box?=null
+    private var faceVotes=0
+    private var faceSeenAt=0L
+    private var subjectChangedAt=0L
+    private var tapRegion:SubjectPolicy.Box?=null
+    private var tapUntil=0L
+    private var lastSubjectAt=0L
+    private var subjectLabel="General scene"
+    private var guidance="Keep your subject inside the frame"
+    private var portrait=false
+    private var generalLook=AutoPreviewPolicy.Look("Natural",45,false)
+    private fun rectBox(r:Rect)=SubjectPolicy.Box(r.left.toDouble(),r.top.toDouble(),r.right.toDouble(),r.bottom.toDouble())
+    private fun sensorCrop(r:TotalCaptureResult):SubjectPolicy.Box?{
+        val i=info?:return null;val c=chars?:return null
+        val active=if(r.get(R.DISTORTION_CORRECTION_MODE)==R.DISTORTION_CORRECTION_MODE_OFF)c.get(C.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE)?:c.get(C.SENSOR_INFO_ACTIVE_ARRAY_SIZE) else c.get(C.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+        val box=rectBox(r.get(R.SCALER_CROP_REGION)?:active?:return null)
+        return if(box.valid())SubjectPolicy.crop(box,i.preview.width.toDouble()/i.preview.height) else null
+    }
+    private fun supportsRegion(key:Q.Key<Array<MeteringRectangle>>,max:Int)=max>0&&chars?.availableCaptureRequestKeys.orEmpty().contains(key)
+    private fun applySubject(b:Q.Builder){
+        val c=chars?:return
+        if(subjectDisabled)return
+        if(faceEnabled)b.set(Q.STATISTICS_FACE_DETECT_MODE,Q.STATISTICS_FACE_DETECT_MODE_SIMPLE)
+        val region=tapRegion?:faceRegion?:return
+        val rect=Rect(region.l.toInt(),region.t.toInt(),region.r.toInt(),region.b.toInt())
+        if(rect.width()<=0||rect.height()<=0)return
+        val regions=arrayOf(MeteringRectangle(rect,if(tapRegion!=null)850 else 650))
+        if(supportsRegion(Q.CONTROL_AE_REGIONS,c.get(C.CONTROL_MAX_REGIONS_AE)?:0))b.set(Q.CONTROL_AE_REGIONS,regions)
+        if(supportsRegion(Q.CONTROL_AF_REGIONS,c.get(C.CONTROL_MAX_REGIONS_AF)?:0))b.set(Q.CONTROL_AF_REGIONS,regions)
+    }
+    private fun setLook(look:AutoPreviewPolicy.Look){
+        if(lookLut==null||look.profile!=lookName||look.strength!=lookStrength||look.dim!=lookDim){
+            lookName=look.profile;lookStrength=look.strength;lookDim=look.dim
+            lookLut=CinemaColor.Lut(lookName,lookStrength,lookDim);lastLookFrame=0;readiness.reset()
+        }
+    }
+    private fun changeSubject(now:Long){
+        subjectChangedAt=now;readiness.reset();policy.compensationChanged(now)
+        try{repeatPreview()}catch(e:Exception){
+            subjectDisabled=true;faceEnabled=false;faceRegion=null;tapRegion=null;portrait=false;faceCount=0
+            subjectLabel="Native subject fallback";setLook(generalLook)
+            try{repeatPreview()}catch(f:Exception){ready=false;state("Subject request rejected · reconnect",false)}
+        }
+    }
+    private fun updateSubject(r:TotalCaptureResult,now:Long){
+        if(subjectDisabled||now-lastSubjectAt<200||shot!=null||saving)return
+        lastSubjectAt=now
+        val crop=sensorCrop(r)?:return
+        if(tapRegion!=null&&now>=tapUntil){tapRegion=null;changeSubject(now);return}
+        val faces=if(faceEnabled&&r.get(R.STATISTICS_FACE_DETECT_MODE)==R.STATISTICS_FACE_DETECT_MODE_SIMPLE)
+            r.get(R.STATISTICS_FACES)?.filter{it.score>=60}.orEmpty() else emptyList()
+        faceCount=faces.size
+        val next=SubjectPolicy.union(faces.map{rectBox(it.bounds)},crop)
+        if(next!=null){
+            faceSeenAt=now
+            if(!SubjectPolicy.different(faceCandidate,next,crop))faceVotes=(faceVotes+1).coerceAtMost(4) else {faceCandidate=next;faceVotes=1}
+            if(faceVotes>=4&&now-subjectChangedAt>=1800&&SubjectPolicy.different(faceRegion,next,crop)){
+                faceRegion=next;portrait=true;setLook(AutoPreviewPolicy.Look("Portrait",50,false))
+                if(tapRegion==null){subjectLabel="Portrait priority";changeSubject(now);return}
+            }
+        }else if(faceRegion!=null&&now-faceSeenAt>=2400){
+            faceRegion=null;faceCandidate=null;faceVotes=0;portrait=false;setLook(generalLook)
+            if(tapRegion==null){subjectLabel="General scene";changeSubject(now);return}
+        }else if(next==null){faceCandidate=null;faceVotes=0}
+        subjectLabel=when{tapRegion!=null->"Tap subject";faceRegion!=null->"Portrait priority";else->"General scene"}
+        guidance=SubjectPolicy.framing(faceRegion,crop)
+    }
+    fun focusAt(x:Double,y:Double,cameraId:String){h.post{
+        val i=info?:return@post;val c=chars?:return@post
+        val r=last?:return@post;val now=SystemClock.elapsedRealtime()
+        if(!ready||shot!=null||saving||subjectDisabled||i.id!=cameraId||now-lastAt>500||!x.isFinite()||!y.isFinite())return@post
+        if(!supportsRegion(Q.CONTROL_AF_REGIONS,c.get(C.CONTROL_MAX_REGIONS_AF)?:0)&&!supportsRegion(Q.CONTROL_AE_REGIONS,c.get(C.CONTROL_MAX_REGIONS_AE)?:0)){
+            state("Tap priority unavailable on this lens",true);return@post
+        }
+        val crop=sensorCrop(r)?:return@post
+        tapRegion=SubjectPolicy.tapRegion(SubjectPolicy.toSensor(x,y,i.sensor,i.front,crop),crop)
+        tapUntil=now+3500;subjectLabel="Tap subject"
+        changeSubject(now)
+    }}
     private val stoppedCallbacks=mutableListOf<()->Unit>()
     fun ids():List<String> = runCatching{manager.cameraIdList.toList()}.getOrDefault(emptyList())
     fun label(id:String):String = runCatching{when(manager.getCameraCharacteristics(id).get(C.LENS_FACING)){C.LENS_FACING_BACK->"Rear";C.LENS_FACING_FRONT->"Front";else->"Camera"}}.getOrDefault("Camera")+" · "+id
@@ -103,7 +190,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
     fun stop(after:()->Unit={}){h.post{desired=null;stoppedCallbacks.add(after);closeCurrent();pump()}}
     fun destroy(){h.post{destroyed=true;desired=null;closeCurrent();pump();storage.shutdown()}}
     private fun closeReaders(){
-        ready=false;shot=null;last=null;scene=null;lastAt=0L;sceneAt=0L;policy=AutoPreviewPolicy();compensation=0;compensationDisabled=false;compensationSince=0L;compensationMismatch=0;lastPolicyFrame=0L;lookPixels=null;lookLut=null;lookName="Natural";lookStrength=45;lookDim=false;lastLookFrame=0;previewEpoch++
+        ready=false;shot=null;last=null;scene=null;readiness.reset();readinessLabel="Analysing";faceEnabled=false;subjectDisabled=false;faceCount=0;faceCandidate=null;faceRegion=null;faceVotes=0;faceSeenAt=0;subjectChangedAt=0;tapRegion=null;tapUntil=0;lastSubjectAt=0;portrait=false;generalLook=AutoPreviewPolicy.Look("Natural",45,false);subjectLabel="General scene";guidance="Keep your subject inside the frame";lastAt=0L;sceneAt=0L;policy=AutoPreviewPolicy();compensation=0;compensationDisabled=false;compensationSince=0L;compensationMismatch=0;lastPolicyFrame=0L;lookPixels=null;lookLut=null;lookName="Natural";lookStrength=45;lookDim=false;lastLookFrame=0;previewEpoch++
         runCatching{session?.close()};session=null
         runCatching{jpegReader?.close()};jpegReader=null
         runCatching{yuvReader?.close()};yuvReader=null
@@ -148,6 +235,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
     private fun configure(d:CameraDevice,t:Target){
         try{
             val c=manager.getCameraCharacteristics(t.id);chars=c
+            faceEnabled=c.get(C.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES)?.contains(Q.STATISTICS_FACE_DETECT_MODE_SIMPLE)==true&&(c.get(C.STATISTICS_INFO_MAX_FACE_COUNT)?:0)>0&&c.availableCaptureRequestKeys.orEmpty().contains(Q.STATISTICS_FACE_DETECT_MODE)&&c.availableCaptureResultKeys.orEmpty().contains(R.STATISTICS_FACES)
             val map=c.get(C.SCALER_STREAM_CONFIGURATION_MAP)?:error("No stream map")
             val jpeg=map.getOutputSizes(ImageFormat.JPEG).orEmpty().filter{it.width.toLong()*it.height<=16_000_000L}
                 .maxByOrNull{it.width.toLong()*it.height}?:error("No bounded JPEG output")
@@ -182,7 +270,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
                 override fun onConfigured(s:CameraCaptureSession){
                     if(desired!=t||device!==d||closing){s.close();return}
                     session=s
-                    try{repeatPreview();ready=true;main.post{listener.configured(i)};state(if(t.analysis)"Ready · live analysis" else "Ready · automatic fallback",!saving)}
+                    try{try{repeatPreview()}catch(e:Exception){if(!faceEnabled)throw e;faceEnabled=false;subjectDisabled=true;repeatPreview()};ready=true;main.post{listener.configured(i)};state(if(t.analysis)"Ready · live analysis" else "Ready · automatic fallback",!saving)}
                     catch(e:Exception){reject(t,e.message?:"Preview request")}
                 }
                 override fun onConfigureFailed(s:CameraCaptureSession){s.close();if(desired==t&&device===d&&!closing)reject(t,"Stream combination rejected")}
@@ -199,6 +287,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
         if(i.wbModes.contains(settings.wb)&&settings.wb!=Q.CONTROL_AWB_MODE_OFF)b.set(Q.CONTROL_AWB_MODE,settings.wb)
         if(i.ois&&settings.ois)b.set(Q.LENS_OPTICAL_STABILIZATION_MODE,Q.LENS_OPTICAL_STABILIZATION_MODE_ON)
         else if(c.get(C.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)?.contains(Q.LENS_OPTICAL_STABILIZATION_MODE_OFF)==true)b.set(Q.LENS_OPTICAL_STABILIZATION_MODE,Q.LENS_OPTICAL_STABILIZATION_MODE_OFF)
+        applySubject(b)
         val range=c.get(C.CONTROL_AE_COMPENSATION_RANGE);val step=c.get(C.CONTROL_AE_COMPENSATION_STEP)?.toDouble()
         if(range!=null&&step!=null&&step>0&&c.availableCaptureRequestKeys.orEmpty().contains(Q.CONTROL_AE_EXPOSURE_COMPENSATION)){
             b.set(Q.CONTROL_AE_EXPOSURE_COMPENSATION,compensation.coerceIn(range.lower,range.upper))
@@ -217,11 +306,8 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
             if(ev!=null&&aligned){
                 val change=policy.observe(AutoPreviewPolicy.Observation(now,stats,read.signature,ev,isConverged(r)),if(compensationDisabled)0.0 else step,range?.lower?:0,range?.upper?:0)
                 if(change!=null){
-                    val look=change.look
-                    if(lookLut==null||look.profile!=lookName||look.strength!=lookStrength||look.dim!=lookDim){
-                        lookName=look.profile;lookStrength=look.strength;lookDim=look.dim
-                        lookLut=CinemaColor.Lut(lookName,lookStrength,lookDim)
-                    }
+                    generalLook=change.look
+                    if(!portrait)setLook(generalLook)
                     if(!compensationDisabled&&change.compensation!=compensation){
                         compensation=change.compensation;compensationSince=now;compensationMismatch=0
                         policy.compensationChanged(now)
@@ -258,6 +344,8 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
                         return
                     }
                 }
+                updateSubject(r,now)
+                if(epoch!=previewEpoch)return
                 if(now-notifyAt>=220){
                     notifyAt=now
                     val phase=when{
@@ -265,7 +353,9 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
                         !isConverged(r)->"Auto · metering"
                         else->"Auto · stable AE"
                     }
-                    val m=Metering(r.get(R.SENSOR_SENSITIVITY),r.get(R.SENSOR_EXPOSURE_TIME),r.get(R.LENS_FOCUS_DISTANCE),scene?.takeIf{now-sceneAt<900},null,r.get(R.CONTROL_AE_STATE),phase,r.get(R.CONTROL_AF_STATE),r.get(R.CONTROL_AWB_STATE),r.get(R.LENS_OPTICAL_STABILIZATION_MODE),if(lookLut==null)"Auto" else lookName,if(lookLut==null)0 else lookStrength,lookPixels?.takeIf{now-lastLookFrame<900})
+                    val fixed=(chars?.get(C.LENS_INFO_MINIMUM_FOCUS_DISTANCE)?:0f)<=0f
+                    readinessLabel=readiness.evaluate(now,r.get(R.CONTROL_AE_STATE),r.get(R.CONTROL_AF_STATE),r.get(R.CONTROL_AWB_STATE),fixed,lookLut!=null&&now-lastLookFrame<900,info?.analysis==true,now-subjectChangedAt<900)
+                    val m=Metering(r.get(R.SENSOR_SENSITIVITY),r.get(R.SENSOR_EXPOSURE_TIME),r.get(R.LENS_FOCUS_DISTANCE),scene?.takeIf{now-sceneAt<900},null,r.get(R.CONTROL_AE_STATE),phase,r.get(R.CONTROL_AF_STATE),r.get(R.CONTROL_AWB_STATE),r.get(R.LENS_OPTICAL_STABILIZATION_MODE),if(lookLut==null)"Auto" else lookName,if(lookLut==null)0 else lookStrength,lookPixels?.takeIf{now-lastLookFrame<900},readinessLabel,subjectLabel,guidance,faceEnabled&&!subjectDisabled,faceCount)
                     main.post{listener.metering(m)}
                 }
             }
@@ -283,7 +373,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
         val lookFresh=lookLut!=null&&now-lastLookFrame<900
         val frozen=if(lookFresh)settings.copy(look=lookName,strength=lookStrength) else settings.copy(look="Auto",strength=45)
         val lock=fresh!=null&&isConverged(fresh)&&(fresh.get(R.CONTROL_AE_EXPOSURE_COMPENSATION)?:0)==compensation&&chars?.get(C.CONTROL_AE_LOCK_AVAILABLE)==true&&chars?.availableCaptureRequestKeys.orEmpty().contains(Q.CONTROL_AE_LOCK)
-        val p=Shot(now,frozen,i.id,scene?.takeIf{now-sceneAt<800}?.scene,fresh?.get(R.SENSOR_SENSITIVITY),fresh?.get(R.SENSOR_EXPOSURE_TIME),fresh?.get(R.CONTROL_AE_EXPOSURE_COMPENSATION),compensation,if(lookFresh)lookDim else null,lock);shot=p
+        val p=Shot(now,frozen,i.id,scene?.takeIf{now-sceneAt<800}?.scene,fresh?.get(R.SENSOR_SENSITIVITY),fresh?.get(R.SENSOR_EXPOSURE_TIME),fresh?.get(R.CONTROL_AE_EXPOSURE_COMPENSATION),compensation,if(lookFresh)lookDim else null,lock,subjectLabel,readinessLabel);shot=p
         state("Capturing…",false)
         try{
             val b=device!!.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
@@ -330,8 +420,8 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
         val detail="ISO "+(iso?:"?")+" · "+(time?.let{String.format(java.util.Locale.US,"%.2f ms",it/1e6)}?:"?")+
             " · Automatic AE"
         state("Saving photograph…",false)
-        val record=org.json.JSONObject().put("version","0.6.0").put("utc",java.time.Instant.now().toString())
-            .put("camera_id",p.cameraId).put("mode","Automatic native AE")
+        val record=org.json.JSONObject().put("version","0.7.0").put("utc",java.time.Instant.now().toString())
+            .put("camera_id",p.cameraId).put("mode","Automatic native AE").put("capture_readiness",p.readiness).put("subject_mode",p.subject)
             .put("requested_ae_compensation_index",p.requestedEv)
             .put("preview_ae_compensation_index",p.previewEv?:org.json.JSONObject.NULL)
             .put("actual_ae_compensation_index",r.get(R.CONTROL_AE_EXPOSURE_COMPENSATION)?:org.json.JSONObject.NULL)
@@ -362,7 +452,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
                     record.put("look_applied",graded.profile).put("lut_version",CinemaColor.VERSION)
                         .put("image_mean",graded.stats.mean).put("image_shadows",graded.stats.shadows).put("image_highlights",graded.stats.highlights)
                     val out=runCatching{save(graded.bytes,stem+"_"+graded.profile.uppercase(java.util.Locale.US)+".jpg")}
-                    out.getOrNull()?.let{record.put("graded_saved",true)}
+                    out.getOrNull()?.let{record.put("graded_saved",true).put("graded_filename",stem+"_"+graded.profile.uppercase(java.util.Locale.US)+".jpg")}
                     if(out.isFailure)record.put("grade_error",out.exceptionOrNull()?.javaClass?.simpleName)
                     record.put("processing_ms",SystemClock.elapsedRealtime()-started)
                     out.getOrNull()?.let{it.first to ("Saved "+graded.profile+" + original")} ?: (original.first to "Original saved · grade export failed")
@@ -375,7 +465,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
             runCatching{CaptureLog.append(ctx,record)}
             h.post{
                 saving=false
-                main.post{listener.saved(result.fold({it.second+" · "+detail},{ "Save failed: "+it.javaClass.simpleName }),result.getOrNull()?.first)}
+                main.post{listener.saved(result.fold({it.second+" · "+detail},{ "Save failed: "+it.javaClass.simpleName }),result.getOrNull()?.first,record)}
                 if(ready)state("Ready",true)
             }
         }
