@@ -12,7 +12,7 @@ import java.io.File
 
 /** Work off the camera thread; one bounded bitmap, bounded row buffers, no photo uploads. */
 object CinemaProcessor {
-    data class Output(val bytes:ByteArray,val profile:String,val stats:CinemaColor.Stats,val plan:PhotoRender.Plan)
+    data class Output(val bytes:ByteArray,val profile:String,val stats:CinemaColor.Stats,val plan:PhotoRender.Plan,val localLighting:Boolean)
     fun process(ctx:Context,source:ByteArray,requested:String,strength:Int,dimOverride:Boolean?=null,iso:Int?=null):Output? {
         if(requested=="Off"||strength<=0)return null
         val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
@@ -23,6 +23,7 @@ object CinemaProcessor {
         try{
             val width=bitmap.width;val height=bitmap.height
             val row=IntArray(width)
+            val regional=SignatureLighting.Accumulator(width,height)
             var n=0;var sum=0.0;var shadow=0;var high=0;var foliage=0;var blue=0
             val stride=maxOf(1,minOf(width,height)/96)
             for(y in 0 until height step stride){
@@ -30,6 +31,7 @@ object CinemaProcessor {
                 for(x in 0 until width step stride){
                     val p=row[x];val r=(p shr 16) and 255;val g=(p shr 8) and 255;val b=p and 255
                     val l=(0.2126*r+0.7152*g+0.0722*b)/255
+                    regional.add(x,y,l)
                     n++;sum+=l;if(l<0.12)shadow++;if(l>0.96)high++
                     if(g>r+15&&g>b+12)foliage++
                     if(b>r+20&&b>g+8)blue++
@@ -41,9 +43,10 @@ object CinemaProcessor {
             // Respect platform thermal protection: bypass spatial work at severe or higher.
             val hot=if(Build.VERSION.SDK_INT>=29)runCatching{(ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus>=PowerManager.THERMAL_STATUS_SEVERE}.getOrDefault(false)else false
             val plan=PhotoRender.plan(stats,iso,strength,profile,!hot)
+            val lighting=if(!hot&&profile in SignatureColor.profiles)regional.finish(stats.mean,strength,iso)else null
             PhotoRender.render(width,height,plan,
                 {y,pixels->bitmap.getPixels(pixels,0,width,0,y,width,1)},
-                {y,pixels->bitmap.setPixels(pixels,0,width,0,y,width,1)},lut)
+                {y,pixels->bitmap.setPixels(pixels,0,width,0,y,width,1)},lut,lighting)
             val temp=File.createTempFile("grade-",".jpg",ctx.cacheDir)
             try{
                 temp.outputStream().use{require(bitmap.compress(Bitmap.CompressFormat.JPEG,95,it)){"JPEG encode failed"}}
@@ -53,7 +56,7 @@ object CinemaProcessor {
                     from.getAttribute(tag)?.let{to.setAttribute(tag,it)}
                 }
                 to.saveAttributes()
-                return Output(temp.readBytes(),profile,stats,plan)
+                return Output(temp.readBytes(),profile,stats,plan,lighting!=null)
             }finally{temp.delete()}
         }finally{bitmap.recycle()}
     }

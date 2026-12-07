@@ -1,3 +1,7 @@
+# v0.12 candidate validation
+
+Retain all existing tests. New tests cover 32 neutral ramps, dark-scene restraint, automatic strength, bounded local light fields and shared preview transforms. Local lighting and detail are still-only; GPU parity needs device testing. Desktop sample comparisons are global transform prototypes (not phone captures); ISO not known for all samples. Signer continuity remains unresolved; build artifacts are not an approved release. Do not lower existing quality gates.
+
 # v0.11.0 acceptance
 
 Eight new regional unit tests cover invalid grids, uniform scenes, central-region support, competing highlights, temporal agreement, two synthetic daylight baselines inspired by prior verified captures (not raw-frame replays), bounded correction and no double-counting regional EV. Retain prior unit tests and CI automatic-only checks. Device acceptance: export logs for bright sky, backlit object, stationary daylight, moving subject and indoor low light; inspect actual_sensor_change, matched, requested_correction_ev, regional_advice, and preview/capture delta. Verify no false brightening of sky, no clipping/blur regression against stock Auto, no excessive latency, stable preview and native fallback. Regional edge proxies must not be represented as a sharpness score. Persistent signing and physical device quality remain unresolved.

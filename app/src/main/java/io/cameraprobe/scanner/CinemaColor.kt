@@ -5,7 +5,7 @@ import kotlin.math.*
  * 17^3 RGB grid, tetrahedral sampling; no external LUT assets.
  */
 object CinemaColor {
-    const val VERSION="4"
+    const val VERSION="5"
     val profiles=listOf("Off","Auto","Natural","Cinematic","Film","Moody","Landscape","Monochrome","Portrait")
     data class Stats(val mean:Double,val shadows:Double,val highlights:Double,val foliage:Double,val blue:Double)
     fun select(s:Stats)=AutoPreviewPolicy.chooseLook(s).profile
@@ -29,6 +29,7 @@ object CinemaColor {
         return ys[j-1]+(ys[j]-ys[j-1])*((x-xs[j-1])/(xs[j]-xs[j-1]))
     }
     private fun look(r:Double,g:Double,b:Double,p:String,dim:Boolean,strength:Double):Int{
+        if(p in SignatureColor.profiles)return SignatureColor.look(r,g,b,p,dim,strength)
         val lr=decode(r);val lg=decode(g);val lb=decode(b)
         val y=0.2126*lr+0.7152*lg+0.0722*lb
         val l=clamp(encode(y));val target=decode(clamp(curve(l,p,dim)))

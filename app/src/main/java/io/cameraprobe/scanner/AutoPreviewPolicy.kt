@@ -79,7 +79,7 @@ class AutoPreviewPolicy {
                 s.foliage>0.22||s.foliage+s.blue>0.26->"Landscape"
                 else->"Cinematic"
             }
-            return Look(p,when(p){"Natural"->45;"Film"->55;"Landscape"->65;else->60},s.mean<0.30)
+            return Look(p,when(p){"Natural"->45;"Film"->80;"Landscape"->85;else->85},s.mean<0.30)
         }
         /** Conservative one-time bias per stable scene, quantized to advertised AE steps. */
         fun compensation(s:CinemaColor.Stats,ev:Double,step:Double,min:Int,max:Int):Int{
