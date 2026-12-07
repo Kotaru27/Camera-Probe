@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
 
 /** Portrait camera foundation; diagnostics remain a separate, unchanged activity. */
 class ProActivity:Activity(),ProCameraEngine.Listener {
-    private val background=Color.rgb(13,16,19)
+    private val baseColor=Color.rgb(13,16,19)
     private val panel=Color.rgb(25,30,34)
     private val mint=Color.rgb(142,229,196)
     private val white=Color.rgb(237,240,241)
@@ -87,7 +87,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         engine=ProCameraEngine(this,this)
-        val root=vertical().apply{setBackgroundColor(background);setPadding(dp(12),dp(8),dp(12),dp(8))}
+        val root=vertical().apply{setBackgroundColor(baseColor);setPadding(dp(12),dp(8),dp(12),dp(8))}
         setContentView(root)
         if(Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener{v,insets->
             val b=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(b.left+dp(12),b.top+dp(8),b.right+dp(12),b.bottom+dp(8));insets
@@ -153,7 +153,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         photo=button("Last photo"){lastUri?.let{uri->runCatching{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}.onFailure{Toast.makeText(this,"No gallery viewer available",Toast.LENGTH_SHORT).show()}}}
         photo.isEnabled=false;bottom.addView(photo,LinearLayout.LayoutParams(0,dp(52),1f))
         shutter=button("Capture"){if(ready){ready=false;shutter.isEnabled=false;engine.capture(degrees)}}.apply{
-            textSize=15f;setTextColor(background);setTypeface(typeface,Typeface.BOLD);background=shape(mint,30);isEnabled=false
+            textSize=15f;setTextColor(baseColor);setTypeface(typeface,Typeface.BOLD);background=shape(mint,30);isEnabled=false
         }
         bottom.addView(shutter,LinearLayout.LayoutParams(dp(114),dp(58)).apply{marginStart=dp(8);marginEnd=dp(8)})
         bottom.addView(button("Grid"){grid.visibility=if(grid.visibility==View.VISIBLE)View.INVISIBLE else View.VISIBLE},LinearLayout.LayoutParams(0,dp(52),1f))
@@ -185,7 +185,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
     }
     private fun logValue(lo:Double,hi:Double,p:Int)=lo*(hi/lo).pow(p/100.0)
     private fun logPosition(lo:Double,hi:Double,v:Double)=if(hi<=lo)0 else (100*ln(v.coerceIn(lo,hi)/lo)/ln(hi/lo)).roundToInt().coerceIn(0,100)
-    private fun timeString(ns:Long?)=when{ns==null->"—";ns>=1_000_000_000L->String.format(Locale.US,"%.2f s",ns/1e9);ns<=100_000_000L->"1/"+(1e9/ns).roundToInt()+" s";else->String.format(Locale.US,"%.0f ms",ns/1e6)}
+    private fun timeString(ns:Long?)=when{ns==null||ns<=0L->"—";ns>=1_000_000_000L->String.format(Locale.US,"%.2f s",ns/1e9);ns<=100_000_000L->"1/"+(1e9/ns).roundToInt()+" s";else->String.format(Locale.US,"%.0f ms",ns/1e6)}
     private fun setMode(mode:String){
         if(mode!="Auto"&&info?.limits==null)return
         settings=settings.copy(mode=mode)
@@ -196,7 +196,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         changing=true
         try{
             listOf(auto to "Auto",adaptive to "Adaptive",manual to "Manual").forEach{(b,m)->
-                b.background=shape(if(settings.mode==m)mint else panel);b.setTextColor(if(settings.mode==m)background else white)
+                b.background=shape(if(settings.mode==m)mint else panel);b.setTextColor(if(settings.mode==m)baseColor else white)
             }
             val limits=info?.limits
             manual.isEnabled=limits!=null;adaptive.isEnabled=limits!=null
@@ -261,7 +261,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         val l=i.limits
         settings=settings.copy(mode=if(l==null)"Auto" else settings.mode,iso=l?.let{settings.iso.coerceIn(it.isoMin,it.isoMax)}?:settings.iso,
             timeNs=l?.let{settings.timeNs.coerceIn(it.timeMin,it.timeMax)}?:settings.timeNs,focus=null,wb=1,ois=i.ois)
-        wbValues=i.wbModes.filter{it in 1..8}.distinct().toIntArray().ifEmpty{intArrayOf(1)}
+        wbValues=i.wbModes.filter{it in 1..8}.distinct().toIntArray().let{if(it.isEmpty())intArrayOf(1)else it}
         changing=true
         wb.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,wbValues.map{when(it){1->"Auto";2->"Incandescent";3->"Fluorescent";4->"Warm fluorescent";5->"Daylight";6->"Cloudy";7->"Twilight";8->"Shade";else->"Auto"}})
         wb.setSelection(wbValues.indexOf(1).coerceAtLeast(0));changing=false

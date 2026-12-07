@@ -73,6 +73,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
     private var shot:Shot?=null
     private var saving=false
     private var manualRejected=false
+    private val rejectedIds=mutableSetOf<String>()
     private val stoppedCallbacks=mutableListOf<()->Unit>()
     fun ids():List<String> = runCatching{manager.cameraIdList.toList()}.getOrDefault(emptyList())
     fun label(id:String):String = runCatching{when(manager.getCameraCharacteristics(id).get(C.LENS_FACING)){C.LENS_FACING_BACK->"Rear";C.LENS_FACING_FRONT->"Front";else->"Camera"}}.getOrDefault("Camera")+" · "+id
@@ -80,7 +81,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
     fun open(id:String,texture:SurfaceTexture){h.post{
         if(destroyed)return@post
         desired=Target(id,texture)
-        if(current!=desired)closeCurrent()
+        if(current!=desired||device!=null)closeCurrent()
         pump()
     }}
     fun stop(after:()->Unit={}){h.post{desired=null;stoppedCallbacks.add(after);closeCurrent();pump()}}
@@ -108,7 +109,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
         if(destroyed){worker.quitSafely();return}
         val t=desired?:return
         if(ctx.checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){desired=null;state("Camera permission required",false);return}
-        current=t;opening=true;manualRejected=false
+        current=t;opening=true;manualRejected=t.id in rejectedIds
         state("Opening camera…",false)
         try{
             manager.openCamera(t.id,object:CameraDevice.StateCallback(){
@@ -244,7 +245,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
     private fun captureFailed(p:Shot,reason:String){
         if(shot!==p)return
         shot=null
-        if(p.choice!=null)manualRejected=true
+        if(p.choice!=null){manualRejected=true;current?.id?.let{rejectedIds.add(it)}}
         val t=desired
         state(reason+" · reopening",false)
         closeCurrent();if(t!=null)desired=t;pump()
@@ -264,7 +265,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
         shot=null;saving=true
         val iso=r.get(R.SENSOR_SENSITIVITY);val time=r.get(R.SENSOR_EXPOSURE_TIME)
         val matched=p.choice?.let{ProbePolicy.match(it.iso.toLong(),iso?.toLong())=="MATCH"&&ProbePolicy.match(it.timeNs,time)=="MATCH"}
-        if(matched==false)manualRejected=true
+        if(matched==false){manualRejected=true;current?.id?.let{rejectedIds.add(it)}}
         val detail="ISO "+(iso?:"?")+" · "+(time?.let{String.format(java.util.Locale.US,"%.2f ms",it/1e6)}?:"?")+
             if(p.choice==null)" · Auto AE" else if(matched==true)" · settings matched" else " · settings unverified/mismatch"
         state("Saving photograph…",false)
