@@ -162,10 +162,10 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
     }
     override fun onResume(){super.onResume();resumed=true;launchingDiagnostics=false;orientation?.enable();if(permitted()){if(ids.isEmpty())enumerate();openCamera()}}
     override fun onPause(){resumed=false;ready=false;shutter.isEnabled=false;orientation?.disable();engine.stop();super.onPause()}
-    override fun onDestroy(){engine.destroy();super.onDestroy()}
+    override fun onDestroy(){engine.destroy();lookPreview.setImageDrawable(null);lookBitmap=null;super.onDestroy()}
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
-        if(requestCode==10){if(permitted()){enumerate();openCamera()}else status.text="Camera permission denied · tap Reopen"}
+        if(requestCode==10){if(permitted()){enumerate();openCamera()}else status.text="Camera permission denied · Settings → Reconnect"}
     }
     private fun openCamera(){
         if(!resumed||launchingDiagnostics||!permitted()||!preview.isAvailable)return
