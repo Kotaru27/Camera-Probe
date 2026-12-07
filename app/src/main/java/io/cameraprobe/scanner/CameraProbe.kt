@@ -79,7 +79,7 @@ class CameraProbe(private val ctx: Context, private val id: String, private val 
                     if(stopped||failed){s.close();return};session=s
                     try {
                         val request=d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply{addTarget(surface!!)}.build()
-                        s.setRepeatingRequest(request,object:CameraCaptureSession.CaptureCallback(){override fun onCaptureCompleted(s:CameraCaptureSession,q:CaptureRequest,r:TotalCaptureResult){last=r}},h)
+                        s.setRepeatingRequest(request,object:CameraCaptureSession.CaptureCallback(){override fun onCaptureCompleted(s:CameraCaptureSession,q:Q,r:TotalCaptureResult){last=r}},h)
                         ready=true
                         emit("READY ${if(raw) "RAW" else "JPEG"}",event("PREVIEW_${if(raw) "RAW" else "JPEG"}","CONFIGURED").put("preview_size",Capabilities.size(preview)).put("output_size",Capabilities.size(output)))
                     }catch(e:Exception){fail("Preview: ${e.message}")}
@@ -106,8 +106,8 @@ class CameraProbe(private val ctx: Context, private val id: String, private val 
             val p=Pending(kind,SystemClock.elapsedRealtime(),settings);pending=p
             emit("Capturing $kind…")
             session!!.capture(b.build(),object:CameraCaptureSession.CaptureCallback(){
-                override fun onCaptureCompleted(s:CameraCaptureSession,q:CaptureRequest,r:TotalCaptureResult){if(pending===p){p.result=r;complete()}}
-                override fun onCaptureFailed(s:CameraCaptureSession,q:CaptureRequest,f:CaptureFailure){if(pending===p) finish(event(kind,"FAILED","Capture failure ${f.reason}"))}
+                override fun onCaptureCompleted(s:CameraCaptureSession,q:Q,r:TotalCaptureResult){if(pending===p){p.result=r;complete()}}
+                override fun onCaptureFailed(s:CameraCaptureSession,q:Q,f:CaptureFailure){if(pending===p) finish(event(kind,"FAILED","Capture failure ${f.reason}"))}
             },h)
             h.postDelayed({if(pending===p)finish(event(kind,"FAILED","Capture/image timeout"))},10000)
         }catch(e:Exception){finish(event(kind,"FAILED",e.javaClass.simpleName+": "+e.message))}
