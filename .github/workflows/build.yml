@@ -27,10 +27,10 @@ jobs:
         run: |
           ENGINE=app/src/main/java/io/cameraprobe/scanner/ProCameraEngine.kt
           UI=app/src/main/java/io/cameraprobe/scanner/ProActivity.kt
-          ! grep -E 'CONTROL_AE_MODE_OFF|SENSOR_SENSITIVITY,|SENSOR_EXPOSURE_TIME,|MAX_HOLD_MS|switchPreview\(' "$ENGINE"
+          if grep -E 'CONTROL_AE_MODE_OFF|SENSOR_SENSITIVITY,|SENSOR_EXPOSURE_TIME,|MAX_HOLD_MS|switchPreview\(' "$ENGINE"; then exit 1; fi
           test "$(grep -c 'b.set(Q.CONTROL_AE_MODE,Q.CONTROL_AE_MODE_ON)' "$ENGINE")" -eq 2
-          ! grep -E 'SeekBar|setMode\(|Manual focus|Photo look' "$UI"
-          ! grep -E 'android.permission.INTERNET' app/src/main/AndroidManifest.xml
+          if grep -E 'SeekBar|setMode\(|Manual focus|Photo look' "$UI"; then exit 1; fi
+          if grep -E 'android.permission.INTERNET' app/src/main/AndroidManifest.xml; then exit 1; fi
       - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
       - name: Sign and verify APK
         env:
