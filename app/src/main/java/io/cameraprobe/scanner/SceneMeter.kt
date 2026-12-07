@@ -4,7 +4,7 @@ import kotlin.math.abs
 
 /** Bounded luma/chroma samples. Approximate YUV conversion; no retained source frames. */
 class SceneMeter {
-    data class Reading(val bins:IntArray,val scene:ProExposure.Scene,val mean:Double,val timestamp:Long,val stats:CinemaColor.Stats?,val sample:IntArray?)
+    data class Reading(val bins:IntArray,val scene:ProExposure.Scene,val mean:Double,val timestamp:Long,val stats:CinemaColor.Stats?,val sample:IntArray?,val signature:DoubleArray)
     private var previous:DoubleArray?=null
     private var previousTime=0L
     private var previousMean=0.0
@@ -44,6 +44,6 @@ class SceneMeter {
             }
             if(valid){val count=rgb.size.toDouble();stats=CinemaColor.Stats(lum/count,dark/count,high/count,green/count,blue/count);pixels=rgb}
         }
-        return Reading(bins,ProExposure.Scene(bins.takeLast(3).sum().toDouble()/n,bins.take(4).sum().toDouble()/n,maxOf(motion,smoothedMotion),stable,mean),mean,im.timestamp,stats,pixels)
+        return Reading(bins,ProExposure.Scene(bins.takeLast(3).sum().toDouble()/n,bins.take(4).sum().toDouble()/n,maxOf(motion,smoothedMotion),stable,mean),mean,im.timestamp,stats,pixels,AutoPreviewPolicy.signature(grid))
     }
 }

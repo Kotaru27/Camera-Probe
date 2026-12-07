@@ -11,7 +11,7 @@ import java.io.File
 /** Work off the camera thread; one bounded bitmap, one pixel row, no photo uploads. */
 object CinemaProcessor {
     data class Output(val bytes:ByteArray,val profile:String,val stats:CinemaColor.Stats)
-    fun process(ctx:Context,source:ByteArray,requested:String,strength:Int):Output? {
+    fun process(ctx:Context,source:ByteArray,requested:String,strength:Int,dimOverride:Boolean?=null):Output? {
         if(requested=="Off"||strength<=0)return null
         val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
         BitmapFactory.decodeByteArray(source,0,source.size,bounds)
@@ -35,7 +35,7 @@ object CinemaProcessor {
             }
             val stats=CinemaColor.Stats(sum/n,shadow.toDouble()/n,high.toDouble()/n,foliage.toDouble()/n,blue.toDouble()/n)
             val profile=if(requested=="Auto")CinemaColor.select(stats)else requested
-            val lut=CinemaColor.Lut(profile,strength,stats.mean<0.33)
+            val lut=CinemaColor.Lut(profile,strength,dimOverride?: (stats.mean<0.33))
             for(y in 0 until height){
                 bitmap.getPixels(row,0,width,0,y,width,1)
                 for(x in row.indices)row[x]=lut.apply(row[x])

@@ -79,7 +79,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         val header=row()
         header.addView(vertical().apply{
             addView(label("PRO CAMERA",21f).apply{setTypeface(typeface,Typeface.BOLD);letterSpacing=0.08f})
-            addView(label("AUTOMATIC PRO  /  0.5",10f,mint).apply{letterSpacing=0.12f})
+            addView(label("STABLE AUTO  /  0.6",10f,mint).apply{letterSpacing=0.12f})
         },LinearLayout.LayoutParams(0,dp(48),1f))
         diagnostics=button("Settings"){showOptions()};header.addView(diagnostics,LinearLayout.LayoutParams(dp(112),dp(44)))
         root.addView(header)
@@ -130,7 +130,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         if(!permitted())requestPermissions(arrayOf(Manifest.permission.CAMERA),10)
     }
     private fun exportCaptureLog(){
-        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"pro-camera-v0.5-captures.json")}
+        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"pro-camera-v0.6-captures.json")}
         startActivityForResult(intent,41)
     }
     @Deprecated("Platform document picker")

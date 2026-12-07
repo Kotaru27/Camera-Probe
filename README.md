@@ -1,3 +1,11 @@
+# Pro Camera v0.6.0 — Stable Automatic Pro
+
+Replaces the v0.5 periodic native/manual exposure switching with continuous native AE in the main camera preview AND still capture. No manual sensor writes in the main engine; diagnostic manual tests are unchanged. A scene-held, conservative AE compensation bias is optional and quantized to advertised hardware steps. Smooth statistics, a normalized 4x3 luminance structure signature, exposure-product proxy, 6-sample persistence, minimum hold and post-adjustment settling/rebase avoid periodic pumping and profile changes from minor exposure fluctuations. The underlying native AE still controls actual ISO/shutter and convergence; this is not a calibrated light meter. Strong dim scenes may receive a small positive bias; bright clipped scenes may receive a small negative bias. If unsupported or rejected, native AE remains. Preserve native AF/AWB/OIS and high-quality still noise reduction. Capture requests AE lock only when recently converged and supported; log preview and actual capture metadata, actual compensation and lock status. Freeze fresh selected LUT/profile/strength/dim for JPEG processing. Preserve original and separate graded JPEG. Main viewfinder remains native; live graded thumbnail is approximate. No AI, network permissions, RAW development, automatic framing, or full-screen graded preview. Actual stability and low-light improvement require physical validation.
+
+## Release signing
+
+Same package, versionCode 6. Persistent signing workflow remains available, but protected secrets are not provisioned by this change. No key committed. Compare actual signer to v0.5 and publish SIGNING.txt; temporary-debug APK is not guaranteed update-compatible. Do not uninstall before preserving local data. Secure key provisioning and possibly a one-time migration are still needed.
+
 # Pro Camera v0.5.0 — Automatic Pro
 
 Main screen is automatic only. Select lens, point, capture. Settings contains hardware diagnostics, capture-log export and reconnect. No manual exposure or colour controls on the camera screen. Actual ISO/shutter, AF/AWB and OIS metadata are read-only.

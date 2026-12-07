@@ -1,3 +1,7 @@
+# v0.6 verification
+
+Regression policy tests cover 60-second stationary scene, profile threshold jitter, meaningful lighting/structure change, compensation-induced transient, short disturbances, invalid/unconverged data, range bounds and brightness-normalized signature. Existing LUT/exposure tests retained. Main engine uses AE_ON for preview and capture; no periodic timer-based AE mode switch. Verify actual CI results before delivery. Device acceptance pending: stationary 30+ seconds, lighting transition, exposure/lut readout, metadata/preview-to-capture agreement, rear/front switch, original/grade saves, diagnostic module, low-light and lifecycle. Native AE may itself fluctuate. Full-screen LUT rendering and permanent signing not claimed.
+
 # v0.5 validation
 
 CI runs previous tests plus five AutoPreviewPolicy tests, compile/lint/assembly, signature/package checks, previous-release signer comparison and gated APK publication. Device tests still needed: native AE convergence, preview manual request agreement, remeter on lighting change, lack of excessive brightness pumping, capture while metering, switch cameras, pause/resume, look thumbnail orientation, original and grade export, diagnostics and actual APK upgrade. Persistent signing is conditional on securely provisioned repository secrets; do not claim it is enabled without SIGNING.txt evidence. No private signing material committed.
