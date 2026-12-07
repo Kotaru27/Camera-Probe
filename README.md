@@ -1,3 +1,23 @@
+# Pro Camera — foundation v0.3.0
+
+Native offline Camera2 still photography prototype for the tested Vivo V2426. Same application ID as Camera Probe. Open Diagnostics to access the existing v0.2 hardware suite. No network permission, AI models, location or general storage permission.
+
+## Use
+
+Grant camera permission; choose a rear/front exposed ID. Auto uses vendor AE; Adaptive calculates ISO/shutter at capture from a recent, converged AE baseline and sparse live luminance/temporal-difference statistics. Manual sets ISO and shutter (bounded to one second for this milestone). Live preview stays on automatic exposure; planned still settings are separately labelled. Manual focus, supported WB presets and rear OIS are available under Focus / WB / OIS. Actual still metadata is compared with requested exposure. A mismatch disables adaptive manual decisions for the active controller. Unsupported concurrent YUV session falls back to preview + JPEG. No semantic scene classification is claimed.
+
+Capture stores the original HAL JPEG in DCIM/ProCamera via MediaStore on Android 10+. Android 9 uses app-specific pictures storage instead. JPEG orientation is requested using sensor and physical device angle. Portrait preview fits the rotated aspect ratio. Last photo opens the saved gallery image on Android 10+. Rule-of-thirds grid and luma histogram are overlays only.
+
+## Device evidence and limitations
+
+Camera Probe v0.2 user report verified concurrent 1440x1080 preview, 640x480 YUV and ~12.5MP stills on both exposed cameras, manual sensor controls, independent focus/WB/tone controls, rear OIS metadata, RAW container and three-frame JPEG burst. New integration needs physical validation, including simultaneous manual controls, orientation, gallery save, AF settling and lifecycle. Histogram is sampled and assumes approximate video-range normalization; motion is a coarse frame-difference proxy; no learned model. Adaptive is a first policy, not a calibrated exposure or motion estimator. No RAW saving, HDR fusion, LUT grading, cinematic crop or tap-focus in this foundation. No hidden vendor APIs.
+
+## Build
+
+JDK17, SDK35, Gradle8.9. CI runs exposure unit tests, assembles, lints and verifies APK signing. Debug certificates can vary between CI runs; same ID alone does not guarantee update compatibility. Preserve exported diagnostics/photos before removing an older installation. Production signing remains separate.
+
+## Existing diagnostics
+
 # Camera Probe v0.2.0
 
 Offline Android Camera2 diagnostic. Keep the app foregrounded, aim at a non-private static scene and tap **Run All Tests**. The suite visits every public camera ID, using separate JPEG, RAW and preview+YUV+JPEG sessions. It runs manual exposure samples, OIS, two focus positions, AWB-off gains/matrix, a contrast tone curve, a three-frame Camera2 burst and repeated JPEG captures. RAW checks DNG container header only. YUV requires matching still timestamp. Metadata agreement does not establish optical or colorimetric accuracy. Unsupported modes are reported rather than forced. Export JSON after completion; no photos are uploaded. Cancel or backgrounding ends the sequence; partial results are retained.

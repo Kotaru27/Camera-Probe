@@ -23,16 +23,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+      - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
       - run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           sha256sum "$APK" > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Camera-Probe-v0.2-debug
+          name: Pro-Camera-v0.3-debug
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             SHA256SUMS.txt
             app/build/reports/lint-results-debug.html
+            app/build/test-results/testDebugUnitTest/
           if-no-files-found: error
