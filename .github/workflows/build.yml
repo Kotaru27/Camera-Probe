@@ -24,16 +24,62 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
-      - run: |
+      - name: Sign and verify APK
+        env:
+          PRO_KEYSTORE_B64: ${{ secrets.PRO_CAMERA_KEYSTORE_B64 }}
+          PRO_STORE_PASSWORD: ${{ secrets.PRO_CAMERA_STORE_PASSWORD }}
+          PRO_KEY_ALIAS: ${{ secrets.PRO_CAMERA_KEY_ALIAS }}
+          PRO_KEY_PASSWORD: ${{ secrets.PRO_CAMERA_KEY_PASSWORD }}
+          PRO_SIGNER_SHA256: ${{ secrets.PRO_CAMERA_SIGNER_SHA256 }}
+        run: |
+          set -euo pipefail
           APK=app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          MODE=temporary-debug
+          if [ -n "$PRO_KEYSTORE_B64$PRO_STORE_PASSWORD$PRO_KEY_ALIAS$PRO_KEY_PASSWORD$PRO_SIGNER_SHA256" ]; then
+            test -n "$PRO_KEYSTORE_B64" && test -n "$PRO_STORE_PASSWORD" && test -n "$PRO_KEY_ALIAS" && test -n "$PRO_KEY_PASSWORD" && test -n "$PRO_SIGNER_SHA256"
+            umask 077
+            KEY="$RUNNER_TEMP/pro-camera-signing.jks"
+            trap 'rm -f "$KEY" "$RUNNER_TEMP/pro-camera-signed.apk"' EXIT
+            printf '%s' "$PRO_KEYSTORE_B64" | base64 --decode > "$KEY"
+            "$SIGNER" sign --ks "$KEY" --ks-key-alias "$PRO_KEY_ALIAS" --ks-pass env:PRO_STORE_PASSWORD --key-pass env:PRO_KEY_PASSWORD --out "$RUNNER_TEMP/pro-camera-signed.apk" "$APK"
+            mv "$RUNNER_TEMP/pro-camera-signed.apk" "$APK"
+            MODE=persistent
+          fi
+          "$SIGNER" verify --verbose --print-certs "$APK" | tee SIGNER.txt
+          CURRENT=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' SIGNER.txt | tr '[:upper:]' '[:lower:]')
+          test -n "$CURRENT"
+          if [ "$MODE" = persistent ]; then
+            EXPECTED=$(printf '%s' "$PRO_SIGNER_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+            test "$CURRENT" = "$EXPECTED"
+          fi
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > PACKAGE.txt
+          grep -F "package: name='io.cameraprobe.scanner' versionCode='5' versionName='0.5.0'" PACKAGE.txt
+          printf 'signing_mode=%s\ncertificate_sha256=%s\n' "$MODE" "$CURRENT" > SIGNING.txt
+          # Compare against the previously distributed APK; a different signer requires migration.
+          PREV="$RUNNER_TEMP/previous-pro-camera.apk"
+          if curl --fail --location --silent --show-error --max-time 45 'https://github.com/Kotaru27/Camera-Probe/releases/download/build-8-b5bae3a/Pro-Camera.apk' -o "$PREV"; then
+            OLD=$("$SIGNER" verify --print-certs "$PREV" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')
+            if [ -n "$OLD" ] && [ "$CURRENT" = "$OLD" ]; then
+              echo 'previous_signer_match=true' >> SIGNING.txt
+            else
+              echo 'previous_signer_match=false' >> SIGNING.txt
+            fi
+            rm -f "$PREV"
+          else
+            echo 'previous_signer_match=unverified' >> SIGNING.txt
+          fi
+          cat SIGNING.txt
           sha256sum "$APK" > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Pro-Camera-v0.4-debug
+          name: Pro-Camera-v0.5-verified
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             SHA256SUMS.txt
+            SIGNER.txt
+            SIGNING.txt
+            PACKAGE.txt
             app/build/reports/lint-results-debug.html
             app/build/test-results/testDebugUnitTest/
           if-no-files-found: error
@@ -47,7 +93,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Pro-Camera-v0.4-debug
+          name: Pro-Camera-v0.5-verified
           path: verified
       - name: Publish verified debug APK
         env:
@@ -59,5 +105,5 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk Pro-Camera.apk
           sha256sum Pro-Camera.apk > Pro-Camera.apk.sha256
           TAG="build-${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:7}"
-          gh release create "$TAG" Pro-Camera.apk Pro-Camera.apk.sha256 --target "$GITHUB_SHA" --prerelease --title "Pro Camera debug build ${GITHUB_RUN_NUMBER}" --notes "CI-verified debug APK. Physical camera validation remains separate. Commit: ${GITHUB_SHA}."
+          gh release create "$TAG" Pro-Camera.apk Pro-Camera.apk.sha256 SIGNING.txt --target "$GITHUB_SHA" --prerelease --title "Pro Camera debug build ${GITHUB_RUN_NUMBER}" --notes "CI-verified APK. Read SIGNING.txt for update compatibility. Physical camera validation remains separate. Commit: ${GITHUB_SHA}."
           gh release view "$TAG" --json tagName,url,assets

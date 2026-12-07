@@ -45,27 +45,11 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
     private lateinit var shutter:Button
     private lateinit var photo:Button
     private lateinit var diagnostics:Button
-    private lateinit var auto:Button
-    private lateinit var adaptive:Button
-    private lateinit var manual:Button
-    private lateinit var advanced:LinearLayout
-    private lateinit var exposureControls:LinearLayout
-    private lateinit var evControl:LinearLayout
-    private lateinit var isoSeek:SeekBar
-    private lateinit var timeSeek:SeekBar
-    private lateinit var focusSeek:SeekBar
-    private lateinit var evSeek:SeekBar
-    private lateinit var isoLabel:TextView
-    private lateinit var timeLabel:TextView
-    private lateinit var focusLabel:TextView
-    private lateinit var evLabel:TextView
-    private lateinit var focusSwitch:Switch
-    private lateinit var oisSwitch:Switch
-    private lateinit var wb:Spinner
-    private var wbValues=intArrayOf(1)
+    private lateinit var lookPreview:ImageView
+    private lateinit var lookCaption:TextView
+    private var lookBitmap:android.graphics.Bitmap?=null
     private var ids=listOf<String>()
     private var info:ProCameraEngine.Info?=null
-    private var settings=ProCameraEngine.Settings()
     private var lastUri:Uri?=null
     private var resumed=false
     private var launchingDiagnostics=false
@@ -95,15 +79,12 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         val header=row()
         header.addView(vertical().apply{
             addView(label("PRO CAMERA",21f).apply{setTypeface(typeface,Typeface.BOLD);letterSpacing=0.08f})
-            addView(label("CINEMA  /  0.4",10f,mint).apply{letterSpacing=0.12f})
+            addView(label("AUTOMATIC PRO  /  0.5",10f,mint).apply{letterSpacing=0.12f})
         },LinearLayout.LayoutParams(0,dp(48),1f))
-        diagnostics=button("Diagnostics"){openDiagnostics()};header.addView(diagnostics,LinearLayout.LayoutParams(dp(112),dp(44)))
+        diagnostics=button("Settings"){showOptions()};header.addView(diagnostics,LinearLayout.LayoutParams(dp(112),dp(44)))
         root.addView(header)
-        val top=row()
         lens=Spinner(this).apply{contentDescription="Select camera";minimumHeight=dp(44)}
-        top.addView(lens,LinearLayout.LayoutParams(0,dp(44),1f))
-        top.addView(button("Reopen"){if(permitted())openCamera()else requestPermissions(arrayOf(Manifest.permission.CAMERA),10)},LinearLayout.LayoutParams(dp(88),dp(44)))
-        root.addView(top)
+        root.addView(lens,LinearLayout.LayoutParams(-1,dp(44)))
         frame=FrameLayout(this).apply{setBackgroundColor(Color.BLACK);clipChildren=true}
         preview=TextureView(this).apply{contentDescription="Live camera viewfinder"}
         frame.addView(preview,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
@@ -116,55 +97,12 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         live=label("Waiting for camera",12f,white).apply{setPadding(0,dp(7),0,dp(3))}
         planned=label("Adaptive exposure · waiting for meter",12f,mint)
         root.addView(live);root.addView(planned)
-        val modes=row()
-        auto=button("Auto"){setMode("Auto")};adaptive=button("Adaptive"){setMode("Adaptive")};manual=button("Manual"){setMode("Manual")}
-        modes.weighted(auto);modes.weighted(adaptive);modes.weighted(manual)
-        root.addView(modes)
-        val scroller=ScrollView(this).apply{isFillViewport=false;isVerticalScrollBarEnabled=false}
-        val settingsArea=vertical().apply{setPadding(0,dp(5),0,dp(5))}
-        scroller.addView(settingsArea)
-        exposureControls=vertical()
-        isoLabel=label("ISO 100");isoSeek=seek{p->val l=info?.limits?:return@seek;val value=logValue(l.isoMin.toDouble(),l.isoMax.toDouble(),p).roundToInt();settings=settings.copy(iso=value);applySettings()}
-        timeLabel=label("Shutter 1/120 s");timeSeek=seek{p->val l=info?.limits?:return@seek;settings=settings.copy(timeNs=logValue(l.timeMin.toDouble(),l.timeMax.toDouble(),p).toLong());applySettings()}
-        exposureControls.addView(isoLabel);exposureControls.addView(isoSeek);exposureControls.addView(timeLabel);exposureControls.addView(timeSeek);settingsArea.addView(exposureControls)
-        evControl=vertical()
-        evLabel=label("Exposure compensation 0.0 EV")
-        evSeek=seek{p->settings=settings.copy(ev=(p-50)*0.04);applySettings()}
-        evControl.addView(evLabel);evControl.addView(evSeek);settingsArea.addView(evControl)
-        advanced=vertical().apply{visibility=View.GONE}
-        focusSwitch=Switch(this).apply{text="Manual focus";setTextColor(white);setOnCheckedChangeListener{_,on->if(!changing){settings=settings.copy(focus=if(on)(info?.focusMax?:0f)*focusSeek.progress/100f else null);applySettings()}}}
-        focusLabel=label("Focus · auto",12f,muted)
-        focusSeek=seek{p->if(focusSwitch.isChecked){settings=settings.copy(focus=(info?.focusMax?:0f)*p/100f);applySettings()}}
-        advanced.addView(focusSwitch);advanced.addView(focusLabel);advanced.addView(focusSeek)
-        val wbRow=row();wbRow.addView(label("White balance",13f),LinearLayout.LayoutParams(0,dp(44),1f))
-        wb=Spinner(this).apply{contentDescription="White balance preset"}
-        wbRow.addView(wb,LinearLayout.LayoutParams(0,dp(44),1f));advanced.addView(wbRow)
-        wb.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
-            override fun onItemSelected(p:AdapterView<*>?,v:View?,position:Int,id:Long){if(!changing){settings=settings.copy(wb=wbValues.getOrElse(position){1});applySettings()}}
-            override fun onNothingSelected(p:AdapterView<*>?){}
-        }
-        oisSwitch=Switch(this).apply{text="Optical stabilization";setTextColor(white);setOnCheckedChangeListener{_,on->if(!changing){settings=settings.copy(ois=on);applySettings()}}}
-        advanced.addView(oisSwitch);settingsArea.addView(advanced)
-        val lookRow=row()
-        lookRow.addView(label("Photo look",13f),LinearLayout.LayoutParams(0,dp(44),1f))
-        val lookSpinner=Spinner(this).apply{contentDescription="Select cinematic photo look"}
-        lookSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,CinemaColor.profiles)
-        lookSpinner.setSelection(CinemaColor.profiles.indexOf(settings.look))
-        lookRow.addView(lookSpinner,LinearLayout.LayoutParams(0,dp(44),1f));settingsArea.addView(lookRow)
-        val strengthLabel=label("Look strength  65%")
-        val strengthSeek=seek{p->settings=settings.copy(strength=p);strengthLabel.text="Look strength  "+p+"%";applySettings()}.apply{progress=settings.strength;contentDescription="Cinematic look strength"}
-        settingsArea.addView(strengthLabel);settingsArea.addView(strengthSeek)
-        lookSpinner.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
-            override fun onItemSelected(p:AdapterView<*>?,v:View?,position:Int,id:Long){
-                settings=settings.copy(look=CinemaColor.profiles[position]);strengthSeek.isEnabled=settings.look!="Off";applySettings()
-            }
-            override fun onNothingSelected(p:AdapterView<*>?){}
-        }
-        settingsArea.addView(label("Looks are applied after capture. The original is always saved.",11f,muted))
-        settingsArea.addView(button("Export capture log"){exportCaptureLog()})
-        settingsArea.addView(button("Focus / WB / OIS"){advanced.visibility=if(advanced.visibility==View.VISIBLE)View.GONE else View.VISIBLE})
-        val height=if(resources.displayMetrics.heightPixels/resources.displayMetrics.density<720)124 else 158
-        root.addView(scroller,LinearLayout.LayoutParams(-1,dp(height)))
+        val lookRow=row().apply{setPadding(0,dp(8),0,dp(8))}
+        lookPreview=ImageView(this).apply{contentDescription="Approximate live cinematic look sample";scaleType=ImageView.ScaleType.FIT_CENTER}
+        lookRow.addView(lookPreview,LinearLayout.LayoutParams(dp(72),dp(96)).apply{marginEnd=dp(12)})
+        lookCaption=label("AUTO LOOK · analysing",13f,mint).apply{maxLines=4}
+        lookRow.addView(lookCaption,LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f))
+        root.addView(lookRow)
         status=label("Opening…",12f,mint).apply{setPadding(0,dp(4),0,dp(5));maxLines=2};root.addView(status)
         val bottom=row()
         photo=button("Last photo"){lastUri?.let{uri->runCatching{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}.onFailure{Toast.makeText(this,"No gallery viewer available",Toast.LENGTH_SHORT).show()}}}
@@ -189,11 +127,10 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
             override fun onItemSelected(p:AdapterView<*>?,v:View?,position:Int,id:Long){if(!changing)openCamera()}
             override fun onNothingSelected(p:AdapterView<*>?){}
         }
-        refreshControls()
         if(!permitted())requestPermissions(arrayOf(Manifest.permission.CAMERA),10)
     }
     private fun exportCaptureLog(){
-        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"pro-camera-v0.4-captures.json")}
+        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"pro-camera-v0.5-captures.json")}
         startActivityForResult(intent,41)
     }
     @Deprecated("Platform document picker")
@@ -206,48 +143,16 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
                 .onFailure{Toast.makeText(this,"Capture log export failed",Toast.LENGTH_SHORT).show()}
         }
     }
-    private fun seek(action:(Int)->Unit)=SeekBar(this).apply{
-        max=100;progress=50;contentDescription="Adjust setting"
-        setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
-            override fun onProgressChanged(s:SeekBar,p:Int,fromUser:Boolean){if(fromUser&&!changing)action(p)}
-            override fun onStartTrackingTouch(s:SeekBar){}
-            override fun onStopTrackingTouch(s:SeekBar){}
-        })
-    }
-    private fun logValue(lo:Double,hi:Double,p:Int)=lo*(hi/lo).pow(p/100.0)
-    private fun logPosition(lo:Double,hi:Double,v:Double)=if(hi<=lo)0 else (100*ln(v.coerceIn(lo,hi)/lo)/ln(hi/lo)).roundToInt().coerceIn(0,100)
     private fun timeString(ns:Long?)=when{ns==null||ns<=0L->"—";ns>=1_000_000_000L->String.format(Locale.US,"%.2f s",ns/1e9);ns<=100_000_000L->"1/"+(1e9/ns).roundToInt()+" s";else->String.format(Locale.US,"%.0f ms",ns/1e6)}
-    private fun setMode(mode:String){
-        if(mode!="Auto"&&info?.limits==null)return
-        settings=settings.copy(mode=mode)
-        applySettings()
-    }
-    private fun applySettings(){refreshControls();engine.update(settings)}
-    private fun refreshControls(){
-        changing=true
-        try{
-            listOf(auto to "Auto",adaptive to "Adaptive",manual to "Manual").forEach{(b,m)->
-                b.background=shape(if(settings.mode==m)mint else panel);b.setTextColor(if(settings.mode==m)baseColor else white)
-            }
-            val limits=info?.limits
-            manual.isEnabled=limits!=null;adaptive.isEnabled=limits!=null
-            exposureControls.visibility=if(settings.mode=="Manual"&&limits!=null)View.VISIBLE else View.GONE
-            evControl.visibility=if(settings.mode=="Manual")View.GONE else View.VISIBLE
-            isoLabel.text="ISO  "+settings.iso
-            timeLabel.text="Shutter  "+timeString(settings.timeNs)
-            evLabel.text=String.format(Locale.US,"Exposure compensation  %+.1f EV",settings.ev)
-            evSeek.progress=(50+settings.ev/0.04).roundToInt().coerceIn(0,100)
-            if(limits!=null){
-                isoSeek.progress=logPosition(limits.isoMin.toDouble(),limits.isoMax.toDouble(),settings.iso.toDouble())
-                timeSeek.progress=logPosition(limits.timeMin.toDouble(),limits.timeMax.toDouble(),settings.timeNs.toDouble())
-            }
-            val focusMax=info?.focusMax?:0f
-            focusSwitch.isEnabled=focusMax>0;focusSwitch.isChecked=settings.focus!=null
-            focusSeek.isEnabled=focusMax>0&&settings.focus!=null
-            focusLabel.text=settings.focus?.let{String.format(Locale.US,"Focus  %.2f diopters",it)}?:"Focus · auto"
-            if(focusMax>0)focusSeek.progress=((settings.focus?:focusMax/2)/focusMax*100).roundToInt().coerceIn(0,100)
-            oisSwitch.isEnabled=info?.ois==true;oisSwitch.isChecked=settings.ois&&info?.ois==true
-        }finally{changing=false}
+    private fun showOptions(){
+        android.app.AlertDialog.Builder(this).setTitle("Pro Camera")
+            .setItems(arrayOf("Export capture log","Hardware diagnostics","Reconnect camera")){_,which->
+                when(which){0->exportCaptureLog();1->openDiagnostics();2->{
+                    if(permitted()){
+                        engine.stop{if(resumed&&!isDestroyed)openCamera()}
+                    }else requestPermissions(arrayOf(Manifest.permission.CAMERA),10)
+                }}
+            }.show()
     }
     private fun enumerate(){
         ids=engine.ids()
@@ -265,7 +170,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
     private fun openCamera(){
         if(!resumed||launchingDiagnostics||!permitted()||!preview.isAvailable)return
         val id=ids.getOrNull(lens.selectedItemPosition)?:return
-        ready=false;shutter.isEnabled=false;info=null;histogram.setBins(null);live.text="Opening "+engine.label(id);planned.text="Waiting for meter"
+        ready=false;shutter.isEnabled=false;info=null;histogram.setBins(null);lookPreview.setImageDrawable(null);lookCaption.text="AUTO LOOK · analysing";live.text="Opening "+engine.label(id);planned.text="Waiting for meter"
         val texture=preview.surfaceTexture?:return
         engine.open(id,texture)
     }
@@ -289,22 +194,27 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
     override fun configured(i:ProCameraEngine.Info){
         if(!resumed||launchingDiagnostics||ids.getOrNull(lens.selectedItemPosition)!=i.id)return
         info=i
-        val l=i.limits
-        settings=settings.copy(mode=if(l==null)"Auto" else settings.mode,iso=l?.let{settings.iso.coerceIn(it.isoMin,it.isoMax)}?:settings.iso,
-            timeNs=l?.let{settings.timeNs.coerceIn(it.timeMin,it.timeMax)}?:settings.timeNs,focus=null,wb=1,ois=i.ois)
-        wbValues=i.wbModes.filter{it in 1..8}.distinct().toIntArray().let{if(it.isEmpty())intArrayOf(1)else it}
-        changing=true
-        wb.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,wbValues.map{when(it){1->"Auto";2->"Incandescent";3->"Fluorescent";4->"Warm fluorescent";5->"Daylight";6->"Cloudy";7->"Twilight";8->"Shade";else->"Auto"}})
-        wb.setSelection(wbValues.indexOf(1).coerceAtLeast(0));changing=false
-        layoutPreview();applySettings()
+        layoutPreview()
         saved.text="JPEG "+i.output.width+" × "+i.output.height+" · DCIM/ProCamera"
     }
     override fun metering(data:ProCameraEngine.Metering){
         if(!resumed||launchingDiagnostics)return
-        live.text="LIVE AE  ISO "+(data.iso?:"—")+"  ·  "+timeString(data.exposure)+"  ·  "+(data.focus?.let{String.format(Locale.US,"%.1f D",it)}?:"—")
-        val p=data.planned
-        planned.text=if(p!=null)settings.mode.uppercase()+"  ISO "+p.iso+"  ·  "+timeString(p.timeNs)+"  ·  "+p.reason else if(settings.mode=="Adaptive")"ADAPTIVE  ·  Auto AE fallback / metering" else settings.mode.uppercase()+"  ·  Auto exposure"
+        val af=when(data.focusState){2,4->"focused";1,3->"scanning";5,6->"unlocked";else->"auto"}
+        val wb=when(data.wbState){2,3->"stable";1->"adjusting";else->"auto"}
+        val ois=when(data.oisState){1->"on";0->"off";else->"—"}
+        live.text="LIVE  ISO "+(data.iso?:"—")+"  ·  "+timeString(data.exposure)+"  ·  OIS "+ois
+        planned.text=data.phase+"  ·  AF "+af+"  ·  WB "+wb
         histogram.setBins(data.scene?.bins)
+        lookCaption.text="AUTO LOOK  ·  "+data.look.uppercase(Locale.US)+"  "+data.strength+"%\nLive colour sample · approximate"
+        val pixels=data.lookPixels
+        if(pixels!=null&&pixels.size==96*72){
+            val bmp=lookBitmap?:android.graphics.Bitmap.createBitmap(96,72,android.graphics.Bitmap.Config.ARGB_8888).also{lookBitmap=it}
+            bmp.setPixels(pixels,0,96,0,0,96,72)
+            lookPreview.setImageBitmap(bmp)
+            lookPreview.rotation=(info?.sensor?:90).toFloat()
+            lookPreview.scaleX=if(info?.front==true)-1f else 1f
+            lookPreview.invalidate()
+        }else lookPreview.setImageDrawable(null)
     }
     override fun state(message:String,ready:Boolean){
         if(!resumed||launchingDiagnostics)return

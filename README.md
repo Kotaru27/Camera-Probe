@@ -1,3 +1,15 @@
+# Pro Camera v0.5.0 — Automatic Pro
+
+Main screen is automatic only. Select lens, point, capture. Settings contains hardware diagnostics, capture-log export and reconnect. No manual exposure or colour controls on the camera screen. Actual ISO/shutter, AF/AWB and OIS metadata are read-only.
+
+Preview uses native AE for a stable baseline, applies bounded manual ISO/shutter automatically for up to four seconds, then reacquires AE; early remetering for lighting/motion changes. Two matching capture results are needed before calling the manual preview applied. Repeated metadata mismatch or request error returns to native AE. Focus and WB use native continuous AF/AWB where available; OIS enabled when supported. Motion is approximate and periodic remetering may be visible. This is not a calibrated or device-validated controller yet.
+
+Automatic colour selection and intensity use sampled YUV colour and luminance, three-vote hysteresis and a small 96x72 live graded sample. Main viewfinder is native/ungraded, not a full GPU LUT preview. Approximate YUV conversion and JPEG processing may differ; selected look is frozen at capture when fresh. Originals remain preserved. No automatic framing, RAW recovery or multi-frame HDR.
+
+## Signing and install updates
+
+Application ID unchanged; version code 5. CI supports persistent signing only when all five protected GitHub Actions secrets are configured: PRO_CAMERA_KEYSTORE_B64, PRO_CAMERA_STORE_PASSWORD, PRO_CAMERA_KEY_ALIAS, PRO_CAMERA_KEY_PASSWORD, PRO_CAMERA_SIGNER_SHA256. The keystore is decoded only into runner temporary storage and deleted after use; it must never be committed or included in artifacts. The fingerprint must be the expected SHA-256 certificate digest. If any secret is supplied but not all, the build fails. With none supplied, the APK is explicitly temporary-debug signed. CI verifies signer and package and compares previous released APK signer. SIGNING.txt accompanies each release. A new signing key cannot update an installation signed with an unrelated old key; preserve data and migrate once if necessary. Never disable Android signature checks. Future updates need the same securely retained key and increasing version codes. Update comparison checks certificate identity, not physical installation.
+
 # Pro Camera v0.4.0 — Cinematic Imaging Engine
 
 Same app ID; existing camera and diagnostic modes retained. Offline, no learned model or network permission.

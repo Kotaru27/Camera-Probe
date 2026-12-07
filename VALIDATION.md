@@ -1,3 +1,7 @@
+# v0.5 validation
+
+CI runs previous tests plus five AutoPreviewPolicy tests, compile/lint/assembly, signature/package checks, previous-release signer comparison and gated APK publication. Device tests still needed: native AE convergence, preview manual request agreement, remeter on lighting change, lack of excessive brightness pumping, capture while metering, switch cameras, pause/resume, look thumbnail orientation, original and grade export, diagnostics and actual APK upgrade. Persistent signing is conditional on securely provisioned repository secrets; do not claim it is enabled without SIGNING.txt evidence. No private signing material committed.
+
 # v0.4 verification
 
 CI must pass Kotlin compilation, unit tests, lint, APK assembly and signature verification. Added exposure fallback/low-light tests and generated LUT tests (identity, gray neutrality/monotonicity, monochrome, automatic selection and invalid profile). No claim of physical validation. Verify original/graded pairs, strength 0, all profiles, orientation, failed grade fallback, low-light motion, export log and repeated captures. User photo uploads are not included in repository.
