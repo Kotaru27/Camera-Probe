@@ -23,6 +23,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Check automatic-only camera invariants
+        run: |
+          ENGINE=app/src/main/java/io/cameraprobe/scanner/ProCameraEngine.kt
+          UI=app/src/main/java/io/cameraprobe/scanner/ProActivity.kt
+          ! grep -E 'CONTROL_AE_MODE_OFF|SENSOR_SENSITIVITY,|SENSOR_EXPOSURE_TIME,|MAX_HOLD_MS|switchPreview\(' "$ENGINE"
+          test "$(grep -c 'b.set(Q.CONTROL_AE_MODE,Q.CONTROL_AE_MODE_ON)' "$ENGINE")" -eq 2
+          ! grep -E 'SeekBar|setMode\(|Manual focus|Photo look' "$UI"
+          ! grep -E 'android.permission.INTERNET' app/src/main/AndroidManifest.xml
       - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
       - name: Sign and verify APK
         env:

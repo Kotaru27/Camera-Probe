@@ -65,7 +65,7 @@ class AutoPreviewPolicy {
         val next=Decision(look,comp,a!=null)
         val previous=decision
         decision=next
-        return if(previous?.look==next.look&&previous.compensation==next.compensation)null else next
+        return if(previous!=null&&previous.look==next.look&&previous.compensation==next.compensation)null else next
     }
     companion object{
         fun exposureEv(iso:Int?,time:Long?):Double?{
