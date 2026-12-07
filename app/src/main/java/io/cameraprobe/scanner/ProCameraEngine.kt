@@ -175,7 +175,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
     }
     private fun controls(b:Q.Builder,preview:Boolean){
         val i=info?:return;val c=chars?:return
-        val af=c.get(C.CONTROL_AF_AVAILABLE_MODES).orEmpty()
+        val af=(c.get(C.CONTROL_AF_AVAILABLE_MODES) ?: intArrayOf())
         val focus=settings.focus
         if(focus!=null&&i.focusMax>0f){b.set(Q.CONTROL_AF_MODE,Q.CONTROL_AF_MODE_OFF);b.set(Q.LENS_FOCUS_DISTANCE,focus.coerceIn(0f,i.focusMax))}
         else if(af.contains(Q.CONTROL_AF_MODE_CONTINUOUS_PICTURE))b.set(Q.CONTROL_AF_MODE,Q.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
