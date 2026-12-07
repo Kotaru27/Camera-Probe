@@ -113,7 +113,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         val header=row()
         header.addView(vertical().apply{
             addView(label("PRO CAMERA",16f).apply{setTypeface(typeface,Typeface.NORMAL);letterSpacing=0.12f})
-            addView(label("AUTO PRO · 0.10",10f,muted).apply{letterSpacing=0.10f})
+            addView(label("AUTO PRO · 0.11",10f,muted).apply{letterSpacing=0.10f})
         },LinearLayout.LayoutParams(0,dp(48),1f))
         diagnostics=button("Settings"){showOptions()};header.addView(diagnostics,LinearLayout.LayoutParams(dp(88),dp(48)))
         root.addView(header)
@@ -182,7 +182,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         if(!permitted())requestPermissions(arrayOf(Manifest.permission.CAMERA),10)
     }
     private fun exportCaptureLog(){
-        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"pro-camera-v0.10-captures.json")}
+        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"pro-camera-v0.11-captures.json")}
         startActivityForResult(intent,41)
     }
     @Deprecated("Platform document picker")
@@ -204,6 +204,8 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         return listOf(
             "Original: "+field("original_filename"),"Grade: "+field("graded_filename"),
             "Capture strategy: "+field("mode"),"Decision: "+field("decision"),"Sensor match: "+field("matched"),
+            "Requested sensor change: "+field("requested_sensor_change"),"Actual sensor change: "+field("actual_sensor_change"),
+            "Exposure correction (EV): "+field("requested_correction_ev"),"Regional analysis: "+field("regional_advice"),
             "Requested ISO: "+field("requested_iso"),"Requested shutter: "+time("requested_exposure_ns"),
             "ISO: "+field("actual_iso"),"Shutter: "+time("actual_exposure_ns"),
             "Focus: "+ae,"White balance: "+wb,

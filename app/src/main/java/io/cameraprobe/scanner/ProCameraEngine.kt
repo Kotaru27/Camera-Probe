@@ -482,7 +482,7 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
         val detail="ISO "+(iso?:"?")+" · "+(time?.let{String.format(java.util.Locale.US,"%.2f ms",it/1e6)}?:"?")+
             " · "+mode
         state("Saving photograph…",false)
-        val record=org.json.JSONObject().put("version","0.10.0").put("utc",java.time.Instant.now().toString())
+        val record=org.json.JSONObject().put("version","0.11.0").put("utc",java.time.Instant.now().toString())
             .put("camera_id",p.cameraId).put("mode",mode).put("actual_ae_mode",r.get(R.CONTROL_AE_MODE)?:org.json.JSONObject.NULL).put("capture_readiness",p.readiness).put("subject_mode",p.subject)
             .put("af_region_reported",r.get(R.CONTROL_AF_REGIONS)?.any{it.meteringWeight>0}?:org.json.JSONObject.NULL)
             .put("ae_region_reported",r.get(R.CONTROL_AE_REGIONS)?.any{it.meteringWeight>0}?:org.json.JSONObject.NULL)
@@ -506,8 +506,19 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
             .put("actual_awb_state",r.get(R.CONTROL_AWB_STATE)?:org.json.JSONObject.NULL)
             .put("actual_noise_reduction",r.get(R.NOISE_REDUCTION_MODE)?:org.json.JSONObject.NULL)
             .put("matched",matched?:org.json.JSONObject.NULL).put("decision",p.plan.reason)
+            .put("requested_sensor_change",p.plan.changed?:org.json.JSONObject.NULL)
+            .put("actual_sensor_change",if(iso!=null&&time!=null&&p.previewIso!=null&&p.previewTime!=null)iso!=p.previewIso||time!=p.previewTime else org.json.JSONObject.NULL)
+            .put("requested_correction_ev",if(p.plan.decision!=null)p.plan.correctionEv else org.json.JSONObject.NULL)
             .put("capture_ms",SystemClock.elapsedRealtime()-p.start).put("look_requested",p.settings.look).put("strength",p.settings.strength)
             .put("scene_mean",p.meter?.mean?:org.json.JSONObject.NULL).put("motion_proxy",p.meter?.motion?:org.json.JSONObject.NULL)
+        p.meter?.regions?.let{v->
+            record.put("region_p05",v.p05).put("region_p50",v.p50).put("region_p95",v.p95).put("region_p99",v.p99)
+                .put("region_center_mean",v.center).put("region_surround_mean",v.surround)
+                .put("region_near_white_fraction",v.nearWhite).put("region_clipped_fraction",v.clipped)
+                .put("region_center_edge_proxy",v.centerEdges).put("region_surround_edge_proxy",v.surroundEdges)
+        }
+        record.put("regional_advice",p.meter?.regionalAdvice?.reason?:org.json.JSONObject.NULL)
+            .put("regional_advice_ev",p.meter?.regionalAdvice?.ev?:org.json.JSONObject.NULL)
         storage.execute{
             val result=runCatching{
                 val stem="PRO_"+System.currentTimeMillis()+"_"+UUID.randomUUID().toString().take(6)

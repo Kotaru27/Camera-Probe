@@ -7,7 +7,7 @@ import kotlin.math.roundToLong
 /** Numeric policy independent of Android. ISO*time is a relative, not calibrated, exposure proxy. */
 object ProExposure {
     data class Limits(val isoMin:Int,val isoMax:Int,val timeMin:Long,val timeMax:Long,val frameMax:Long,val frameMin:Long)
-    data class Scene(val highlights:Double,val shadows:Double,val motion:Double,val valid:Boolean,val mean:Double=0.5)
+    data class Scene(val highlights:Double,val shadows:Double,val motion:Double,val valid:Boolean,val mean:Double=0.5,val regions:RegionalMeter.Stats?=null,val regionalAdvice:RegionalMeter.Advice?=null)
     data class Decision(val iso:Int,val timeNs:Long,val frameNs:Long,val reason:String)
     fun manual(l:Limits,iso:Int,time:Long):Decision?{
         if(l.isoMin<=0||l.isoMax<l.isoMin||l.timeMin<=0||l.timeMax<l.timeMin||l.frameMax<l.timeMin||l.frameMin<0||l.frameMin>l.frameMax)return null

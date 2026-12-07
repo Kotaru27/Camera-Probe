@@ -7,6 +7,7 @@ class SceneMeter {
     data class Reading(val bins:IntArray,val scene:ProExposure.Scene,val mean:Double,val timestamp:Long,val stats:CinemaColor.Stats?,val sample:IntArray?,val signature:DoubleArray)
     private var previous:DoubleArray?=null
     private var previousTime=0L
+    private var previousRegions:RegionalMeter.Stats?=null
     private var previousMean=0.0
     private var smoothedMotion=0.0
     private fun sample(p:Image.Plane,x:Int,y:Int):Int?{
@@ -27,6 +28,9 @@ class SceneMeter {
         val stable=old!=null&&delta in 1L..1_500_000_000L&&abs(mean-previousMean)<0.16
         val motion=if(stable)grid.indices.sumOf{abs((grid[it]-mean)-(old!![it]-previousMean))}/n else 0.0
         smoothedMotion=if(stable)0.65*smoothedMotion+0.35*motion else 0.0
+        val regions=RegionalMeter.analyze(grid)
+        val regionalAdvice=RegionalMeter.confirmed(regions,previousRegions,stable&&abs(mean-previousMean)<=0.06)
+        previousRegions=regions
         previous=grid;previousMean=mean;previousTime=im.timestamp
         var pixels:IntArray?=null;var stats:CinemaColor.Stats?=null
         if(planes.size>=3){
@@ -44,6 +48,6 @@ class SceneMeter {
             }
             if(valid){val count=rgb.size.toDouble();stats=CinemaColor.Stats(lum/count,dark/count,high/count,green/count,blue/count);pixels=rgb}
         }
-        return Reading(bins,ProExposure.Scene(bins.takeLast(3).sum().toDouble()/n,bins.take(4).sum().toDouble()/n,maxOf(motion,smoothedMotion),stable,mean),mean,im.timestamp,stats,pixels,AutoPreviewPolicy.signature(grid))
+        return Reading(bins,ProExposure.Scene(bins.takeLast(3).sum().toDouble()/n,bins.take(4).sum().toDouble()/n,maxOf(motion,smoothedMotion),stable,mean,regions,regionalAdvice),mean,im.timestamp,stats,pixels,AutoPreviewPolicy.signature(grid))
     }
 }
