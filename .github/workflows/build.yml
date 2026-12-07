@@ -1,4 +1,4 @@
-name: Build scanner APK
+name: Verify and build Pro Camera APK
 on:
   workflow_dispatch:
   push:
@@ -37,3 +37,27 @@ jobs:
             app/build/reports/lint-results-debug.html
             app/build/test-results/testDebugUnitTest/
           if-no-files-found: error
+
+  publish-debug:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Pro-Camera-v0.4-debug
+          path: verified
+      - name: Publish verified debug APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd verified
+          sha256sum -c SHA256SUMS.txt
+          cp app/build/outputs/apk/debug/app-debug.apk Pro-Camera.apk
+          sha256sum Pro-Camera.apk > Pro-Camera.apk.sha256
+          TAG="build-${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:7}"
+          gh release create "$TAG" Pro-Camera.apk Pro-Camera.apk.sha256 --target "$GITHUB_SHA" --prerelease --title "Pro Camera debug build ${GITHUB_RUN_NUMBER}" --notes "CI-verified debug APK. Physical camera validation remains separate. Commit: ${GITHUB_SHA}."
+          gh release view "$TAG" --json tagName,url,assets

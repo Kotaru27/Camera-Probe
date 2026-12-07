@@ -2,10 +2,10 @@ package io.cameraprobe.scanner
 import kotlin.math.*
 
 /** Original looks in encoded sRGB, with linear-light luminance and gamut compression.
- * 17^3 RGB grid, trilinear sampling; no external LUT assets.
+ * 17^3 RGB grid, tetrahedral sampling; no external LUT assets.
  */
 object CinemaColor {
-    const val VERSION="1"
+    const val VERSION="2"
     val profiles=listOf("Off","Auto","Natural","Cinematic","Film","Moody","Landscape","Monochrome")
     data class Stats(val mean:Double,val shadows:Double,val highlights:Double,val foliage:Double,val blue:Double)
     fun select(s:Stats)=when{
@@ -57,20 +57,31 @@ object CinemaColor {
             require(profile in profiles&&profile!="Auto")
             if(!identity)for(r in 0..16)for(g in 0..16)for(b in 0..16)table[(r*size+g)*size+b]=look(r/16.0,g/16.0,b/16.0,profile,dim,percent.coerceIn(0,100)/100.0)
         }
-        private fun lerp(a:Int,b:Int,t:Int)=(a*(256-t)+b*t+128) shr 8
         fun apply(pixel:Int):Int{
             if(identity)return pixel or 0xff000000.toInt()
             val r=(pixel shr 16) and 255;val g=(pixel shr 8) and 255;val b=pixel and 255
             val k=(base[r]*size+base[g])*size+base[b]
-            val a=table[k];val c=table[k+1];val d=table[k+size];val e=table[k+size+1]
-            val f=table[k+size*size];val h=table[k+size*size+1];val i=table[k+size*size+size];val j=table[k+size*size+size+1]
             val wr=weight[r];val wg=weight[g];val wb=weight[b]
+            // Sort fractional coordinates without allocations. The selected tetrahedron
+            // contains the neutral diagonal; equal RGB fractions interpolate only its ends.
+            val rs=size*size;val gs=size;val bs=1
+            val first:Int;val second:Int;val third:Int
+            val hi:Int;val mid:Int;val lo:Int
+            if(wr>=wg){
+                if(wg>=wb){first=rs;second=gs;third=bs;hi=wr;mid=wg;lo=wb}
+                else if(wr>=wb){first=rs;second=bs;third=gs;hi=wr;mid=wb;lo=wg}
+                else{first=bs;second=rs;third=gs;hi=wb;mid=wr;lo=wg}
+            }else{
+                if(wr>=wb){first=gs;second=rs;third=bs;hi=wg;mid=wr;lo=wb}
+                else if(wg>=wb){first=gs;second=bs;third=rs;hi=wg;mid=wb;lo=wr}
+                else{first=bs;second=gs;third=rs;hi=wb;mid=wg;lo=wr}
+            }
+            val a=table[k];val c=table[k+first];val d=table[k+first+second];val e=table[k+first+second+third]
             var out=0xff000000.toInt()
             for(channel in 0..2){
                 val shift=16-channel*8
-                val x=lerp(lerp((a shr shift) and 255,(c shr shift) and 255,wb),lerp((d shr shift) and 255,(e shr shift) and 255,wb),wg)
-                val y=lerp(lerp((f shr shift) and 255,(h shr shift) and 255,wb),lerp((i shr shift) and 255,(j shr shift) and 255,wb),wg)
-                out=out or (lerp(x,y,wr) shl shift)
+                val v=(((a shr shift) and 255)*(256-hi)+((c shr shift) and 255)*(hi-mid)+((d shr shift) and 255)*(mid-lo)+((e shr shift) and 255)*lo+128) shr 8
+                out=out or (v shl shift)
             }
             return out
         }
