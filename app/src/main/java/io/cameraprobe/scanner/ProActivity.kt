@@ -113,7 +113,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         val header=row()
         header.addView(vertical().apply{
             addView(label("PRO CAMERA",16f).apply{setTypeface(typeface,Typeface.NORMAL);letterSpacing=0.12f})
-            addView(label("AUTOMATIC · 0.9",10f,muted).apply{letterSpacing=0.10f})
+            addView(label("AUTO PRO · 0.10",10f,muted).apply{letterSpacing=0.10f})
         },LinearLayout.LayoutParams(0,dp(48),1f))
         diagnostics=button("Settings"){showOptions()};header.addView(diagnostics,LinearLayout.LayoutParams(dp(88),dp(48)))
         root.addView(header)
@@ -182,7 +182,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         if(!permitted())requestPermissions(arrayOf(Manifest.permission.CAMERA),10)
     }
     private fun exportCaptureLog(){
-        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"pro-camera-v0.9-captures.json")}
+        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"pro-camera-v0.10-captures.json")}
         startActivityForResult(intent,41)
     }
     @Deprecated("Platform document picker")
@@ -203,6 +203,8 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         val wb=when(r.optInt("actual_awb_state",-1)){2,3->"Stable";1->"Adjusting";else->"Unreported"}
         return listOf(
             "Original: "+field("original_filename"),"Grade: "+field("graded_filename"),
+            "Capture strategy: "+field("mode"),"Decision: "+field("decision"),"Sensor match: "+field("matched"),
+            "Requested ISO: "+field("requested_iso"),"Requested shutter: "+time("requested_exposure_ns"),
             "ISO: "+field("actual_iso"),"Shutter: "+time("actual_exposure_ns"),
             "Focus: "+ae,"White balance: "+wb,
             "Exposure compensation index: "+field("actual_ae_compensation_index"),
@@ -302,7 +304,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         val wb=when(data.wbState){2,3->"stable";1->"adjusting";else->"auto"}
         val ois=when(data.oisState){1->"on";0->"off";else->"—"}
         live.text="LIVE  ISO "+(data.iso?:"—")+"  ·  "+timeString(data.exposure)+"  ·  OIS "+ois
-        planned.text=data.phase+"  ·  AF "+af+"  ·  WB "+wb
+        planned.text=data.phase+"  ·  AF "+af+"  ·  WB "+wb+(data.planned?.let{"\nPlanned still: ISO "+it.iso+" · "+timeString(it.timeNs)+" · "+it.reason}?: "\nNative capture fallback")
         val prepared=data.readiness.startsWith("Ready")
         if(ready){
             readinessText.text=data.readiness;readinessText.setTextColor(if(prepared)mint else Color.rgb(232,188,112))
