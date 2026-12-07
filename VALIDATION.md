@@ -1,3 +1,7 @@
+# v0.4 verification
+
+CI must pass Kotlin compilation, unit tests, lint, APK assembly and signature verification. Added exposure fallback/low-light tests and generated LUT tests (identity, gray neutrality/monotonicity, monochrome, automatic selection and invalid profile). No claim of physical validation. Verify original/graded pairs, strength 0, all profiles, orientation, failed grade fallback, low-light motion, export log and repeated captures. User photo uploads are not included in repository.
+
 # v0.3.0 validation plan
 
 Use the GitHub Actions run for exact compilation, lint, unit test and signature status. Physical camera testing pending. Acceptance: first-launch permission, rear/front switch, correct portrait preview, correctly oriented saved JPEG, gallery open, histogram, auto/adaptive/manual requests, metadata agreement, focus/WB/OIS, background/foreground, diagnostics launch and return, repeated captures and offline use. Low-light policy is uncalibrated. Android 9 storage fallback is app-specific. Keep photos local unless explicitly shared.

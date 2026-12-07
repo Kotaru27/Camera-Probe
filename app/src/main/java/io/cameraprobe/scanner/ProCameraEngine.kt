@@ -39,10 +39,10 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
     data class Info(val id:String,val front:Boolean,val sensor:Int,val preview:Size,val output:Size,
                     val limits:ProExposure.Limits?,val focusMax:Float,val wbModes:IntArray,val ois:Boolean,val analysis:Boolean)
     data class Settings(val mode:String="Adaptive",val iso:Int=100,val timeNs:Long=8_333_333L,val ev:Double=0.0,
-                        val focus:Float?=null,val wb:Int=Q.CONTROL_AWB_MODE_AUTO,val ois:Boolean=true)
+                        val focus:Float?=null,val wb:Int=Q.CONTROL_AWB_MODE_AUTO,val ois:Boolean=true,val look:String="Auto",val strength:Int=65)
     data class Metering(val iso:Int?,val exposure:Long?,val focus:Float?,val scene:SceneMeter.Reading?,val planned:ProExposure.Decision?,val aeState:Int?)
     private data class Target(val id:String,val texture:SurfaceTexture,val analysis:Boolean=true)
-    private data class Shot(val start:Long,val choice:ProExposure.Decision?,var result:TotalCaptureResult?=null,var jpeg:ByteArray?=null,var timestamp:Long?=null)
+    private data class Shot(val start:Long,val choice:ProExposure.Decision?,val settings:Settings,val cameraId:String,val meter:ProExposure.Scene?,var result:TotalCaptureResult?=null,var jpeg:ByteArray?=null,var timestamp:Long?=null)
     private val ctx=context.applicationContext
     private val manager=ctx.getSystemService(CameraManager::class.java)!!
     private val worker=HandlerThread("pro-camera").apply{start()}
@@ -223,12 +223,17 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
         val i=info?:return@post
         val choice=decision()
         if(settings.mode=="Manual"&&choice==null){state("Manual sensor control unavailable",true);return@post}
-        val p=Shot(SystemClock.elapsedRealtime(),choice);shot=p
+        val p=Shot(SystemClock.elapsedRealtime(),choice,settings,i.id,scene?.takeIf{SystemClock.elapsedRealtime()-sceneAt<800}?.scene);shot=p
         state("Capturing…",false)
         try{
             val b=device!!.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
             b.addTarget(jpegReader!!.surface);controls(b,false)
             b.set(Q.JPEG_QUALITY,95.toByte())
+            // Ask the HAL for high-quality still noise reduction when supported.
+            val c=chars
+            if(c!=null&&c.availableCaptureRequestKeys.orEmpty().contains(Q.NOISE_REDUCTION_MODE)&&c.get(C.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)?.contains(Q.NOISE_REDUCTION_MODE_HIGH_QUALITY)==true){
+                b.set(Q.NOISE_REDUCTION_MODE,Q.NOISE_REDUCTION_MODE_HIGH_QUALITY)
+            }
             b.set(Q.JPEG_ORIENTATION,(i.sensor+(if(i.front)-deviceDegrees else deviceDegrees)+360)%360)
             if(choice!=null){
                 b.set(Q.CONTROL_AE_MODE,Q.CONTROL_AE_MODE_OFF)
@@ -269,8 +274,40 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
         val detail="ISO "+(iso?:"?")+" · "+(time?.let{String.format(java.util.Locale.US,"%.2f ms",it/1e6)}?:"?")+
             if(p.choice==null)" · Auto AE" else if(matched==true)" · settings matched" else " · settings unverified/mismatch"
         state("Saving photograph…",false)
+        val record=org.json.JSONObject().put("version","0.4.0").put("utc",java.time.Instant.now().toString())
+            .put("camera_id",p.cameraId).put("mode",p.settings.mode).put("ev",p.settings.ev)
+            .put("requested_iso",p.choice?.iso?:org.json.JSONObject.NULL).put("requested_exposure_ns",p.choice?.timeNs?:org.json.JSONObject.NULL)
+            .put("actual_iso",iso?:org.json.JSONObject.NULL).put("actual_exposure_ns",time?:org.json.JSONObject.NULL)
+            .put("actual_frame_ns",r.get(R.SENSOR_FRAME_DURATION)?:org.json.JSONObject.NULL)
+            .put("actual_ois",r.get(R.LENS_OPTICAL_STABILIZATION_MODE)?:org.json.JSONObject.NULL)
+            .put("actual_noise_reduction",r.get(R.NOISE_REDUCTION_MODE)?:org.json.JSONObject.NULL)
+            .put("matched",matched?:org.json.JSONObject.NULL).put("decision",p.choice?.reason?:"Native AE")
+            .put("capture_ms",SystemClock.elapsedRealtime()-p.start).put("look_requested",p.settings.look).put("strength",p.settings.strength)
+            .put("scene_mean",p.meter?.mean?:org.json.JSONObject.NULL).put("motion_proxy",p.meter?.motion?:org.json.JSONObject.NULL)
         storage.execute{
-            val result=runCatching{save(bytes)}
+            val result=runCatching{
+                val stem="PRO_"+System.currentTimeMillis()+"_"+UUID.randomUUID().toString().take(6)
+                val original=save(bytes,stem+"_ORIGINAL.jpg")
+                record.put("original_saved",true).put("original_filename",stem+"_ORIGINAL.jpg")
+                val started=SystemClock.elapsedRealtime()
+                val graded=try{CinemaProcessor.process(ctx,bytes,p.settings.look,p.settings.strength)}
+                    catch(t:OutOfMemoryError){record.put("grade_error","Memory budget exceeded");null}
+                    catch(t:Exception){record.put("grade_error",t.javaClass.simpleName);null}
+                if(graded!=null){
+                    record.put("look_applied",graded.profile).put("lut_version",CinemaColor.VERSION)
+                        .put("image_mean",graded.stats.mean).put("image_shadows",graded.stats.shadows).put("image_highlights",graded.stats.highlights)
+                    val out=runCatching{save(graded.bytes,stem+"_"+graded.profile.uppercase(java.util.Locale.US)+".jpg")}
+                    out.getOrNull()?.let{record.put("graded_saved",true)}
+                    if(out.isFailure)record.put("grade_error",out.exceptionOrNull()?.javaClass?.simpleName)
+                    record.put("processing_ms",SystemClock.elapsedRealtime()-started)
+                    out.getOrNull()?.let{it.first to ("Saved "+graded.profile+" + original")} ?: (original.first to "Original saved · grade export failed")
+                }else{
+                    record.put("look_applied","Off")
+                    original.first to if(record.has("grade_error"))"Original saved · grading failed" else "Original saved"
+                }
+            }
+            record.put("save_status",if(result.isSuccess)"SAVED" else "FAILED")
+            runCatching{CaptureLog.append(ctx,record)}
             h.post{
                 saving=false
                 main.post{listener.saved(result.fold({it.second+" · "+detail},{ "Save failed: "+it.javaClass.simpleName }),result.getOrNull()?.first)}
@@ -278,10 +315,9 @@ class ProCameraEngine(context:Context,private val listener:Listener) {
             }
         }
     }
-    private fun save(bytes:ByteArray):Pair<Uri?,String>{
+    private fun save(bytes:ByteArray,name:String):Pair<Uri?,String>{
         val o=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeByteArray(bytes,0,bytes.size,o)
         require(o.outWidth>0&&o.outHeight>0){"Invalid JPEG"}
-        val name="PRO_"+System.currentTimeMillis()+"_"+UUID.randomUUID().toString().take(6)+".jpg"
         if(Build.VERSION.SDK_INT>=29){
             val resolver=ctx.contentResolver
             val values=ContentValues().apply{put(MediaStore.Images.Media.DISPLAY_NAME,name);put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg");put(MediaStore.Images.Media.RELATIVE_PATH,"DCIM/ProCamera");put(MediaStore.Images.Media.IS_PENDING,1)}

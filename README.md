@@ -1,3 +1,13 @@
+# Pro Camera v0.4.0 — Cinematic Imaging Engine
+
+Same app ID; existing camera and diagnostic modes retained. Offline, no learned model or network permission.
+
+New: Adaptive exposure allows up to ~1/15s in dim low-motion conditions and falls back to HAL AE when the requested target exceeds the constrained sensor budget. Requests high-quality HAL noise reduction when supported; the effect is uncalibrated. Exposure calculations are heuristics, not a replacement for real motion estimation.
+
+In the scrollable control panel select Photo look: Off, Auto, Natural, Cinematic, Film, Moody, Landscape, Monochrome. Strength 0–100%. Auto uses image luminance/shadow/highlight and green/blue fractions, not semantic recognition. The look is applied after capture in sRGB using a generated original 17^3 LUT with trilinear interpolation, linear-light luminance curves and gamut compression. Not a live graded preview. Original HAL JPEG is always saved first; the grade is a separate JPEG in the same folder. Orientation and selected exposure EXIF tags are copied; GPS/private maker notes are not copied. Off/zero strength saves only the original. Grade failure preserves the original. Android 9 retains app-specific storage fallback.
+
+Export capture log from the scrollable controls: up to 200 private records, requested/actual exposure and NR mode, selected look, timings and save result; no pixels or location. No RAW recovery, standalone software denoise, GPU preview, automatic framing, HDR fusion or external LUT imports yet. Physical latency, appearance, orientation and colour profile still need device verification. Debug signatures can differ between builds.
+
 # Pro Camera — foundation v0.3.0
 
 Native offline Camera2 still photography prototype for the tested Vivo V2426. Same application ID as Camera Probe. Open Diagnostics to access the existing v0.2 hardware suite. No network permission, AI models, location or general storage permission.

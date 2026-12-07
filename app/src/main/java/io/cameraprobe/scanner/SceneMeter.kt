@@ -34,6 +34,6 @@ class SceneMeter {
         val stable=old!=null&&delta in 1L..1_500_000_000L&&abs(mean-previousMean)<0.16
         val motion=if(stable)grid.indices.sumOf{abs((grid[it]-mean)-(old!![it]-previousMean))}/n else 0.0
         previous=grid;previousMean=mean;previousTime=im.timestamp
-        return Reading(bins,ProExposure.Scene(bins.takeLast(3).sum().toDouble()/n,bins.take(4).sum().toDouble()/n,motion,stable),mean,im.timestamp)
+        return Reading(bins,ProExposure.Scene(bins.takeLast(3).sum().toDouble()/n,bins.take(4).sum().toDouble()/n,motion,stable,mean),mean,im.timestamp)
     }
 }

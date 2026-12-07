@@ -95,7 +95,7 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         val header=row()
         header.addView(vertical().apply{
             addView(label("PRO CAMERA",21f).apply{setTypeface(typeface,Typeface.BOLD);letterSpacing=0.08f})
-            addView(label("FOUNDATION  /  0.3",10f,mint).apply{letterSpacing=0.12f})
+            addView(label("CINEMA  /  0.4",10f,mint).apply{letterSpacing=0.12f})
         },LinearLayout.LayoutParams(0,dp(48),1f))
         diagnostics=button("Diagnostics"){openDiagnostics()};header.addView(diagnostics,LinearLayout.LayoutParams(dp(112),dp(44)))
         root.addView(header)
@@ -145,6 +145,23 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         }
         oisSwitch=Switch(this).apply{text="Optical stabilization";setTextColor(white);setOnCheckedChangeListener{_,on->if(!changing){settings=settings.copy(ois=on);applySettings()}}}
         advanced.addView(oisSwitch);settingsArea.addView(advanced)
+        val lookRow=row()
+        lookRow.addView(label("Photo look",13f),LinearLayout.LayoutParams(0,dp(44),1f))
+        val lookSpinner=Spinner(this).apply{contentDescription="Select cinematic photo look"}
+        lookSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,CinemaColor.profiles)
+        lookSpinner.setSelection(CinemaColor.profiles.indexOf(settings.look))
+        lookRow.addView(lookSpinner,LinearLayout.LayoutParams(0,dp(44),1f));settingsArea.addView(lookRow)
+        val strengthLabel=label("Look strength  65%")
+        val strengthSeek=seek{p->settings=settings.copy(strength=p);strengthLabel.text="Look strength  "+p+"%";applySettings()}.apply{progress=settings.strength;contentDescription="Cinematic look strength"}
+        settingsArea.addView(strengthLabel);settingsArea.addView(strengthSeek)
+        lookSpinner.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
+            override fun onItemSelected(p:AdapterView<*>?,v:View?,position:Int,id:Long){
+                settings=settings.copy(look=CinemaColor.profiles[position]);strengthSeek.isEnabled=settings.look!="Off";applySettings()
+            }
+            override fun onNothingSelected(p:AdapterView<*>?){}
+        }
+        settingsArea.addView(label("Looks are applied after capture. The original is always saved.",11f,muted))
+        settingsArea.addView(button("Export capture log"){exportCaptureLog()})
         settingsArea.addView(button("Focus / WB / OIS"){advanced.visibility=if(advanced.visibility==View.VISIBLE)View.GONE else View.VISIBLE})
         val height=if(resources.displayMetrics.heightPixels/resources.displayMetrics.density<720)124 else 158
         root.addView(scroller,LinearLayout.LayoutParams(-1,dp(height)))
@@ -174,6 +191,20 @@ class ProActivity:Activity(),ProCameraEngine.Listener {
         }
         refreshControls()
         if(!permitted())requestPermissions(arrayOf(Manifest.permission.CAMERA),10)
+    }
+    private fun exportCaptureLog(){
+        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"pro-camera-v0.4-captures.json")}
+        startActivityForResult(intent,41)
+    }
+    @Deprecated("Platform document picker")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==41&&resultCode==RESULT_OK){
+            val uri=data?.data?:return
+            runCatching{contentResolver.openOutputStream(uri,"wt")?.use{it.write(CaptureLog.read(this).toString(2).toByteArray(Charsets.UTF_8))}?:error("Cannot write log")}
+                .onSuccess{Toast.makeText(this,"Capture log exported",Toast.LENGTH_SHORT).show()}
+                .onFailure{Toast.makeText(this,"Capture log export failed",Toast.LENGTH_SHORT).show()}
+        }
     }
     private fun seek(action:(Int)->Unit)=SeekBar(this).apply{
         max=100;progress=50;contentDescription="Adjust setting"
